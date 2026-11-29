@@ -25,7 +25,7 @@ RUN if [ "$BUILD_ENV" = "dev" ]; then \
 
 # Stage 2: serve the static assets with nginx. Keep in step with the gateway nginx tag in
 # postyfox-core (deploy/helm/postyfox/values.yaml + docker-compose*.yml).
-FROM nginx:1.31.8-alpine
+FROM nginx:1.31.10-alpine
 
 # SPA-aware server config (client-side routing fallback + asset caching).
 COPY nginx.conf /etc/nginx/conf.d/default.conf
