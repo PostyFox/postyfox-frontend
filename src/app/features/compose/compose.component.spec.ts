@@ -39,6 +39,7 @@ describe('ComposeComponent — default media selection', () => {
     enabled: true,
     defaultIncludeTags: true,
     defaultRating: null,
+    credentialSource: null,
   };
 
   const mastodonDefinition: ServiceDefinition = {
@@ -377,6 +378,7 @@ describe('ComposeComponent — client-side upload size cap', () => {
     enabled: true,
     defaultIncludeTags: true,
     defaultRating: null,
+    credentialSource: null,
   };
 
   const definition: ServiceDefinition = {
@@ -585,6 +587,7 @@ describe('ComposeComponent — media-required platforms (Instagram)', () => {
     enabled: true,
     defaultIncludeTags: true,
     defaultRating: null,
+    credentialSource: null,
   };
 
   const igDefinition: ServiceDefinition = {
@@ -823,6 +826,7 @@ describe('ComposeComponent — text-only posts (FurAffinity journals)', () => {
     enabled: true,
     defaultIncludeTags: true,
     defaultRating: null,
+    credentialSource: null,
   };
 
   const faDefinition: ServiceDefinition = {
@@ -977,6 +981,7 @@ describe('ComposeComponent — Artconomy', () => {
     enabled: true,
     defaultIncludeTags: true,
     defaultRating: null,
+    credentialSource: null,
   };
 
   const acDefinition: ServiceDefinition = {
@@ -1155,6 +1160,7 @@ describe('ComposeComponent — DeviantArt', () => {
     enabled: true,
     defaultIncludeTags: true,
     defaultRating: null,
+    credentialSource: null,
   };
 
   const daDefinition: ServiceDefinition = {

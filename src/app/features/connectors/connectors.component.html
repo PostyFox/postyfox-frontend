@@ -264,7 +264,12 @@
                 {{ tr('connectors.connection') }}
               </h6>
               <p class="small text-muted-2">
-                {{ tr('connectors.authorisePostyfoxPostBehalf') }}
+                @if (e.connectedWithOAuth) {
+                  <i class="bi bi-check-circle-fill text-success me-1"></i>
+                  {{ tr('connectors.connectedViaOAuth', { label: brand(e.platform).label }) }}
+                } @else {
+                  {{ tr('connectors.authorisePostyfoxPostBehalf') }}
+                }
               </p>
               <button
                 class="btn btn-outline-primary"
@@ -315,7 +320,15 @@
               </div>
             }
 
-            @if (e.secureFields.length) {
+            @if (e.secureFields.length && !e.showSecureFields) {
+              <button
+                type="button"
+                class="btn btn-link btn-sm px-0 mt-2"
+                (click)="showSecureFields()"
+              >
+                {{ tr('connectors.enterCredentialsInstead') }}
+              </button>
+            } @else if (e.secureFields.length) {
               <h6 class="text-muted-2 text-uppercase small mt-4">
                 {{ tr('connectors.secrets') }} <i class="bi bi-shield-lock ms-1"></i>
               </h6>

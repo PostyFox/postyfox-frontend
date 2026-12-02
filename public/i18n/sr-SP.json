@@ -315,7 +315,9 @@
     "telegramLoginFailed": "Telegram login failed",
     "deleteConnector": "Delete connector",
     "deletePostsWillNo": "Delete “{{ displayName }}”? Posts will no longer be delivered to it.",
-    "checkFailed": "Check failed"
+    "checkFailed": "Check failed",
+    "connectedViaOAuth": "Connected with {{ label }}. No password is stored.",
+    "enterCredentialsInstead": "Enter credentials manually instead"
   },
   "dashboard": {
     "dashboard": "Dashboard",
