@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, Input, OnInit, inject, signal } from '@angular/core';
+import { Component, Input, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { TranslocoDirective, translate } from '@jsverse/transloco';
@@ -29,8 +29,6 @@ export class AccessComponent implements OnInit {
 
   @Input() token?: string;
 
-  readonly InviteStatus = InviteStatus;
-
   readonly loading = signal(true);
   readonly inviting = signal(false);
   readonly newEmail = signal('');
@@ -38,11 +36,16 @@ export class AccessComponent implements OnInit {
   readonly pendingInvites = signal<AccountInvite[]>([]);
   readonly members = signal<AccountMember[]>([]);
 
+  /** Accounts other people have shared with the signed-in user. */
+  readonly sharedAccounts = computed(() => this.account.accounts().filter((a) => !a.isSelf));
+
   ngOnInit(): void {
     if (this.token) {
+      // Loads the lists once the accept settles; loading alongside it can list the invite as still pending.
       this.acceptFromLink(this.token);
+    } else {
+      this.load();
     }
-    this.load();
   }
 
   private load(): void {
@@ -70,10 +73,17 @@ export class AccessComponent implements OnInit {
         this.account.loadAccounts().subscribe();
         // Drop the token from the URL so a refresh doesn't try to re-accept it.
         this.router.navigate([], { queryParams: {} });
+        this.load();
       },
-      error: (err) =>
-        this.toast.error(translate('access.couldNotAcceptInvite'), err?.error?.error ?? undefined),
+      error: (err) => {
+        this.toast.error(translate('access.couldNotAcceptInvite'), err?.error?.error ?? undefined);
+        this.load();
+      },
     });
+  }
+
+  switchTo(userId: string): void {
+    this.account.switchTo(userId);
   }
 
   invite(): void {
@@ -124,8 +134,11 @@ export class AccessComponent implements OnInit {
         this.account.loadAccounts().subscribe();
         this.load();
       },
-      error: (err) =>
-        this.toast.error(translate('access.couldNotAcceptInvite'), err?.error?.error ?? undefined),
+      error: (err) => {
+        this.toast.error(translate('access.couldNotAcceptInvite'), err?.error?.error ?? undefined);
+        // The invite may have been accepted or revoked elsewhere.
+        this.load();
+      },
     });
   }
 
@@ -146,9 +159,9 @@ export class AccessComponent implements OnInit {
     });
   }
 
-  statusLabel(invite: AccountInvite): string {
-    if (invite.status === InviteStatus.Accepted) return translate('access.accepted');
-    if (invite.status === InviteStatus.Revoked) return translate('access.revoked');
-    return invite.isExpired ? translate('access.expired') : translate('access.pending');
+  inviteState(invite: AccountInvite): 'accepted' | 'revoked' | 'expired' | 'pending' {
+    if (invite.status === InviteStatus.Accepted) return 'accepted';
+    if (invite.status === InviteStatus.Revoked) return 'revoked';
+    return invite.isExpired ? 'expired' : 'pending';
   }
 }

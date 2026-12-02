@@ -93,14 +93,14 @@
                     <tr>
                       <td class="fw-medium">{{ invite.inviteeEmail }}</td>
                       <td>
-                        @switch (statusLabel(invite)) {
-                          @case ('Accepted') {
+                        @switch (inviteState(invite)) {
+                          @case ('accepted') {
                             <span class="badge bg-label-success">{{ tr('access.accepted') }}</span>
                           }
-                          @case ('Revoked') {
+                          @case ('revoked') {
                             <span class="badge bg-label-secondary">{{ tr('access.revoked') }}</span>
                           }
-                          @case ('Expired') {
+                          @case ('expired') {
                             <span class="badge bg-label-secondary">{{ tr('access.expired') }}</span>
                           }
                           @default {
@@ -110,7 +110,7 @@
                       </td>
                       <td class="text-muted-2">{{ invite.createdAt | date: 'medium' }}</td>
                       <td class="text-end">
-                        @if (statusLabel(invite) === 'Pending') {
+                        @if (inviteState(invite) === 'pending') {
                           <button
                             class="btn btn-sm btn-outline-danger"
                             (click)="revoke(invite)"
@@ -169,6 +169,22 @@
             </tbody>
           </table>
         </div>
+      }
+    </div>
+  </div>
+
+  <div class="card mt-4">
+    <div class="card-body">
+      <h5 class="card-title mb-3">{{ tr('access.accountsYouCanAccess') }}</h5>
+      @for (a of sharedAccounts(); track a.userId) {
+        <div class="d-flex align-items-center justify-content-between gap-2 py-1">
+          <span class="fw-medium">{{ a.email ?? a.userId }}</span>
+          <button class="btn btn-sm btn-primary" type="button" (click)="switchTo(a.userId)">
+            {{ tr('mainLayout.switchAccount') }}
+          </button>
+        </div>
+      } @empty {
+        <p class="text-muted-2 mb-0">{{ tr('access.noOneHasSharedAccount') }}</p>
       }
     </div>
   </div>

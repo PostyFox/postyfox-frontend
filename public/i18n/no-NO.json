@@ -25,6 +25,8 @@
     "expired": "Expired",
     "pending": "Pending",
     "whoHasAccessAccount": "Who has access to your account",
+    "accountsYouCanAccess": "Accounts you can access",
+    "noOneHasSharedAccount": "No one has shared their account with you.",
     "accessGranted": "Access granted",
     "inviteAccepted": "Invite accepted",
     "canNowSwitchAccount": "You can now switch to that account from the profile menu.",

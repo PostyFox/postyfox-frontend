@@ -55,6 +55,15 @@ export class AccountService {
     window.location.reload();
   }
 
+  /** Forgets the switched-to account, so the next sign-in on this browser starts as yourself. */
+  clearActiveAccount(): void {
+    try {
+      localStorage.removeItem(ACTIVE_ACCOUNT_STORAGE_KEY);
+    } catch {
+      /* storage blocked: nothing was persisted */
+    }
+  }
+
   inviteMember(email: string): Observable<AccountInvite> {
     const body: CreateInviteRequest = { email };
     return this.http.post<AccountInvite>(`${this.base}/invites`, body);
