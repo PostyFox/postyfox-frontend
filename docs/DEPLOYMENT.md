@@ -22,7 +22,8 @@ authentication is owned entirely by the **oauth2-proxy** edge that fronts the Po
 - Every browser request is **same-origin**. `/api/*` calls carry the session cookie; the proxy
   attaches the validated `Authorization: Bearer` token to the upstream request.
 - The app reads `/oauth2/userinfo` for the signed-in identity and drives sign-out via
-  `/oauth2/sign_out`. A `401` from any `/api/*` call triggers a re-auth redirect
+  `/oauth2/sign_out`, which relies on oauth2-proxy's `backend_logout_url` (set in core) to end the
+  Keycloak session too. A `401` from any `/api/*` call triggers a re-auth redirect
   (`/oauth2/sign_in`). See `src/app/core/interceptors/auth.interceptor.ts`.
 
 Because of this, there is **no OIDC client config in the browser**: no issuer, client id, or PKCE.
