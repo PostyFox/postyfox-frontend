@@ -33,6 +33,14 @@ export enum PostRootStatus {
   Draft = 7,
 }
 
+/** How a connector's stored credential was last set (mirrors core's `CredentialSource`). */
+export enum CredentialSource {
+  /** Entered in the connector's secure fields. */
+  Manual = 0,
+  /** Written by an OAuth connect flow. */
+  OAuth = 1,
+}
+
 /** Author-selected audience/content classification for platforms that require it. */
 export enum ContentRating {
   General = 0,
@@ -266,6 +274,11 @@ export interface UserConnector {
    * rating picker unless the author overrides it for that post. Null when no default is configured.
    */
   defaultRating: ContentRating | null;
+  /**
+   * How the stored credential was last set; null when unknown (none yet, or stored before this was
+   * tracked). Lets platforms offering both OAuth and manual secrets show the right one.
+   */
+  credentialSource: CredentialSource | null;
 }
 
 export interface UserConnectorUpsertRequest {

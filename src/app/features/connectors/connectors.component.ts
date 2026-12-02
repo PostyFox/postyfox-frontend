@@ -12,6 +12,7 @@ import {
   TelegramLoginStep,
   ConnectorWarning,
   UserConnector,
+  CredentialSource,
 } from '../../core/models/api.models';
 import {
   FieldDescriptor,
@@ -46,6 +47,9 @@ interface EditorModel {
   /** Field metadata + validation rules for every config/secure field, keyed by field name. */
   descriptors: Record<string, FieldDescriptor>;
   hasExistingSecret: boolean;
+  /** Connected through OAuth: the secure fields are hidden until the user asks to enter them. */
+  connectedWithOAuth: boolean;
+  showSecureFields: boolean;
 }
 
 interface AuthEntry {
@@ -238,6 +242,8 @@ export class ConnectorsComponent {
       secure: Object.fromEntries(secureFields.map((k) => [k, ''])),
       descriptors: { ...configDescriptors, ...secureDescriptors },
       hasExistingSecret: false,
+      connectedWithOAuth: false,
+      showSecureFields: true,
     });
   }
 
@@ -248,6 +254,8 @@ export class ConnectorsComponent {
     const configFields = Object.keys(configDescriptors);
     const secureFields = Object.keys(secureDescriptors);
     const existing = parseObject(c.configJson);
+    const connectedWithOAuth =
+      c.credentialSource === CredentialSource.OAuth && this.supportsOAuth(c.platform);
     this.editor.set({
       id: c.id,
       serviceDefinitionId: c.serviceDefinitionId,
@@ -262,7 +270,14 @@ export class ConnectorsComponent {
       secure: Object.fromEntries(secureFields.map((k) => [k, ''])),
       descriptors: { ...configDescriptors, ...secureDescriptors },
       hasExistingSecret: secureFields.length > 0,
+      connectedWithOAuth,
+      showSecureFields: !connectedWithOAuth,
     });
+  }
+
+  /** Reveals the secure fields on an OAuth-connected connector, to switch to a manual secret. */
+  showSecureFields(): void {
+    this.editor.update((e) => (e ? { ...e, showSecureFields: true } : e));
   }
 
   closeEditor(): void {
