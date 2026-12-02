@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 import { authGuard } from './core/guards/auth.guard';
+import { accessGuard } from './core/guards/access.guard';
 import { adminGuard } from './core/guards/admin.guard';
 import { termsGuard } from './core/guards/terms.guard';
 import { MainLayoutComponent } from './layout/main-layout/main-layout.component';
@@ -114,6 +115,7 @@ export const routes: Routes = [
         // NB: kept off the `/api` prefix so it doesn't collide with the API path routed by the edge.
         path: 'keys',
         title: 'nav.apiKeys',
+        canActivate: [accessGuard],
         loadComponent: () =>
           import('./features/api-keys/api-keys.component').then((m) => m.ApiKeysComponent),
       },
@@ -121,6 +123,7 @@ export const routes: Routes = [
         // Also the emailed invite link's landing page (?token=...), see AccessComponent.
         path: 'access',
         title: 'nav.manageAccess',
+        canActivate: [accessGuard],
         loadComponent: () =>
           import('./features/access/access.component').then((m) => m.AccessComponent),
       },

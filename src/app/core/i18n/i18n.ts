@@ -3,6 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { RouterStateSnapshot, TitleStrategy } from '@angular/router';
 import { Translation, TranslocoLoader, translate } from '@jsverse/transloco';
+import { APP_VERSION } from '../../../version';
 
 /**
  * UI languages with a translation file in `public/i18n/<lang>.json` (issue #33), synced from
@@ -106,13 +107,16 @@ export function initialLang(): string {
   return DEFAULT_LANG;
 }
 
-/** Fetches `public/i18n/<lang>.json` at runtime, so one build serves every language. */
+/**
+ * Fetches `public/i18n/<lang>.json` at runtime, so one build serves every language. The version in
+ * the URL keeps a new build from running against a previous build's cached translations.
+ */
 @Injectable({ providedIn: 'root' })
 export class TranslocoHttpLoader implements TranslocoLoader {
   private http = inject(HttpClient);
 
   getTranslation(lang: string) {
-    return this.http.get<Translation>(`/i18n/${lang}.json`);
+    return this.http.get<Translation>(`/i18n/${lang}.json?v=${encodeURIComponent(APP_VERSION)}`);
   }
 }
 

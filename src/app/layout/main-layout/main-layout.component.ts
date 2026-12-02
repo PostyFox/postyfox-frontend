@@ -80,7 +80,7 @@ export class MainLayoutComponent {
   readonly langName = LANGUAGES.find((l) => l.code === this.lang)?.name ?? this.lang;
 
   /** `label`s are translation keys. */
-  readonly nav: NavItem[] = [
+  private readonly allNav: NavItem[] = [
     { label: 'nav.dashboard', icon: 'bi-grid-1x2', link: '/dashboard' },
     { label: 'nav.compose', icon: 'bi-pencil-square', link: '/compose' },
     { label: 'nav.posts', icon: 'bi-collection', link: '/posts' },
@@ -93,6 +93,13 @@ export class MainLayoutComponent {
     { label: 'nav.apiKeys', icon: 'bi-key', link: '/keys' },
     { label: 'nav.access', icon: 'bi-people', link: '/access' },
   ];
+
+  /** Only an account's owner manages its access and API keys. */
+  readonly nav = computed(() =>
+    this.activeAccount()
+      ? this.allNav.filter((i) => !['/access', '/keys'].includes(i.link))
+      : this.allNav,
+  );
 
   toggleSidebar(): void {
     this.sidebarOpen.update((v) => !v);
@@ -115,6 +122,7 @@ export class MainLayoutComponent {
   }
 
   signOut(): void {
+    this.account.clearActiveAccount();
     this.auth.signOut();
   }
 

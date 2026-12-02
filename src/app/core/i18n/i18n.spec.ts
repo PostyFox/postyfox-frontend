@@ -7,6 +7,7 @@ import { Router, TitleStrategy, provideRouter } from '@angular/router';
 
 import { translocoTesting } from '../../../testing/transloco-testing';
 import { authInterceptor } from '../interceptors/auth.interceptor';
+import { APP_VERSION } from '../../../version';
 import { TranslatedTitleStrategy, TranslocoHttpLoader } from './i18n';
 
 @Component({ template: '' })
@@ -29,7 +30,7 @@ describe('i18n', () => {
 
   it('loads translations from public/i18n', () => {
     TestBed.inject(TranslocoHttpLoader).getTranslation('en-GB').subscribe();
-    TestBed.inject(HttpTestingController).expectOne('/i18n/en-GB.json').flush({});
+    TestBed.inject(HttpTestingController).expectOne(`/i18n/en-GB.json?v=${APP_VERSION}`).flush({});
   });
 
   it('translates route title keys into the page title', async () => {

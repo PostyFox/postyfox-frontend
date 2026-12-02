@@ -11,7 +11,7 @@
       </a>
       <ul class="app-menu">
         <li class="menu-header">{{ tr('mainLayout.menu') }}</li>
-        @for (item of nav; track item.link) {
+        @for (item of nav(); track item.link) {
           <li class="menu-item" routerLinkActive="active">
             <a class="menu-link" [routerLink]="item.link" (click)="closeSidebar()">
               <i class="bi" [class]="item.icon"></i>
@@ -174,16 +174,18 @@
                 <i class="bi bi-gear me-2"></i>{{ tr('mainLayout.settings') }}
               </a>
             </li>
-            <li>
-              <a class="dropdown-item" routerLink="/keys">
-                <i class="bi bi-key me-2"></i>{{ tr('mainLayout.apiKeys') }}
-              </a>
-            </li>
-            <li>
-              <a class="dropdown-item" routerLink="/access">
-                <i class="bi bi-people me-2"></i>{{ tr('mainLayout.manageAccess') }}
-              </a>
-            </li>
+            @if (!activeAccount()) {
+              <li>
+                <a class="dropdown-item" routerLink="/keys">
+                  <i class="bi bi-key me-2"></i>{{ tr('mainLayout.apiKeys') }}
+                </a>
+              </li>
+              <li>
+                <a class="dropdown-item" routerLink="/access">
+                  <i class="bi bi-people me-2"></i>{{ tr('mainLayout.manageAccess') }}
+                </a>
+              </li>
+            }
             <li>
               <button class="dropdown-item text-danger" type="button" (click)="signOut()">
                 <i class="bi bi-box-arrow-right me-2"></i>{{ tr('mainLayout.signOut') }}
