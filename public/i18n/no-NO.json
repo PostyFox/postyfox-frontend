@@ -137,6 +137,7 @@
     "requiredFuraffinityMaximum60": "Required by FurAffinity; maximum 60 characters.",
     "description": "Description",
     "overCharacterLimitTightest": "Over the {{ effectiveMaxLength }}-character limit of the tightest selected platform — it may be truncated or rejected.",
+    "advertisingLineDropped": "The \"Sent using PostyFox\" line will be left off where it doesn't fit within the character limit.",
     "insertTextTemplate": "Insert text template",
     "filterTextTemplates": "Filter templates…",
     "noTextTemplateMatches": "No templates match",

@@ -30,6 +30,7 @@ import {
   FieldDescriptor,
   brandFor,
   capabilitiesByPlatform,
+  advertisingLength,
   contentLength,
   contentRatingOptions,
   parseFieldDescriptors,
@@ -39,6 +40,7 @@ import {
 import { ConnectorsService } from '../../core/services/connectors.service';
 import { MediaService } from '../../core/services/media.service';
 import { PostsService } from '../../core/services/posts.service';
+import { ProfileService } from '../../core/services/profile.service';
 import { ServicesService } from '../../core/services/services.service';
 import { SequencesService } from '../../core/services/sequences.service';
 import { TagPresetsService } from '../../core/services/tag-presets.service';
@@ -186,6 +188,7 @@ export class ComposeComponent {
   private media = inject(MediaService);
   private toast = inject(ToastService);
   private router = inject(Router);
+  private profile = inject(ProfileService);
 
   readonly connectorList = signal<UserConnector[]>([]);
   readonly destinationList = signal<ConnectorDestinationSummary[]>([]);
@@ -495,7 +498,9 @@ export class ComposeComponent {
         const length = contentLength(target.platform, description);
         // "\n\n" separator when appended rather than interpolated
         const baseLength = hasPlaceholder ? length - '{tags}'.length : length + 2;
-        preview = previewInlineTags(tags, Math.max(0, baseLength), c?.maxContentLength ?? null);
+        const max = c?.maxContentLength ?? null;
+        const room = max === null ? null : max - this.advertisingCost(target.platform, max);
+        preview = previewInlineTags(tags, Math.max(0, baseLength), room);
       }
       return { target, supportsTags, requiresTags, minTags, includeTags, preview };
     });
@@ -641,6 +646,32 @@ export class ComposeComponent {
   readonly overLimit = computed(() => {
     return this.lengthsByTarget().some((row) => row.length > row.max);
   });
+
+  /** Whether the author's posts carry the "Sent using PostyFox" line. */
+  readonly includeAdvertisingLine = signal(false);
+
+  /** Selected targets the server leaves the "Sent using PostyFox" line off, as it would exceed their cap. */
+  readonly advertisingDropped = computed(
+    () =>
+      this.selectedConnectors().some((t) => {
+        const max = this.capsByPlatform()[t.platform]?.maxContentLength;
+        if (typeof max !== 'number') return false;
+        const length = this.authoredLength(t.platform);
+        return length <= max && this.advertisingCost(t.platform, max) === 0;
+      }) && this.includeAdvertisingLine(),
+  );
+
+  /** Description length as `platform` counts it, without any `{tags}` token. */
+  private authoredLength(platform: string): number {
+    return contentLength(platform, this.description().replace(/\{tags\}/g, ''));
+  }
+
+  /** Room the "Sent using PostyFox" line takes on a platform: none when it's off or wouldn't fit. */
+  private advertisingCost(platform: string, max: number): number {
+    if (!this.includeAdvertisingLine()) return 0;
+    const cost = advertisingLength(platform);
+    return this.authoredLength(platform) + cost > max ? 0 : cost;
+  }
 
   /** Selected targets that will drop attached media (platform doesn't support it). */
   readonly mediaUnsupportedTargets = computed(() => {
@@ -816,6 +847,12 @@ export class ComposeComponent {
         this.toast.error(translate('compose.couldNotLoadCompose'));
         this.loading.set(false);
       },
+    });
+
+    // Best-effort: without it, compose just can't allow for the "Sent using PostyFox" line.
+    this.profile.getSettings().subscribe({
+      next: (s) => this.includeAdvertisingLine.set(s.includeAdvertisingLine),
+      error: () => undefined,
     });
 
     // Fetched separately (not in the forkJoin above): best-effort, and shouldn't block the rest of
