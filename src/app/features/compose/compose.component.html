@@ -58,12 +58,14 @@
             <div class="mb-3">
               <label class="form-label" for="desc">{{ tr('compose.description') }}</label>
               <textarea
+                #descInput
                 id="desc"
                 class="form-control"
                 rows="6"
                 [placeholder]="tr('compose.whatDoWantSay')"
                 [ngModel]="description()"
                 (ngModelChange)="description.set($event)"
+                (blur)="rememberDescriptionCaret(descInput)"
               ></textarea>
               <div
                 class="text-end small mt-1"
@@ -84,18 +86,58 @@
                 </div>
               }
               @if (textTemplateList().length) {
-                <div class="d-flex flex-wrap align-items-center gap-1 mt-2">
-                  <span class="text-muted-2 small me-1">{{ tr('compose.insert') }}</span>
-                  @for (t of textTemplateList(); track t.id) {
-                    <button
-                      type="button"
-                      class="btn btn-sm btn-outline-secondary py-0"
-                      [title]="tr('compose.resolvedPerConnectorDelivery')"
-                      (click)="insertTextTemplate(t.name)"
-                    >
-                      {{ '{{tt:' + t.name + '}}' }}
-                    </button>
-                  }
+                <div class="dropdown mt-2" (shown.bs.dropdown)="onTextTemplateMenuShown(ttFilter)">
+                  <button
+                    #ttToggle
+                    type="button"
+                    class="btn btn-sm btn-outline-secondary dropdown-toggle"
+                    data-bs-toggle="dropdown"
+                    aria-expanded="false"
+                  >
+                    <i class="bi bi-braces me-1"></i>{{ tr('compose.insertTextTemplate') }}
+                    <span class="badge rounded-pill text-bg-light ms-1">{{
+                      textTemplateList().length
+                    }}</span>
+                  </button>
+                  <div class="dropdown-menu shadow p-0 picker-menu">
+                    <div class="p-2 border-bottom">
+                      <input
+                        #ttFilter
+                        type="search"
+                        class="form-control form-control-sm"
+                        [placeholder]="tr('compose.filterTextTemplates')"
+                        [attr.aria-label]="tr('compose.filterTextTemplates')"
+                        [ngModel]="textTemplateFilter()"
+                        (ngModelChange)="textTemplateFilter.set($event)"
+                        (keydown.enter)="$event.preventDefault(); insertSingleMatch(ttToggle)"
+                      />
+                    </div>
+                    <div class="picker-list py-1">
+                      @for (t of filteredTextTemplates(); track t.id) {
+                        <button
+                          type="button"
+                          class="dropdown-item d-flex flex-column py-1"
+                          [title]="tr('compose.resolvedPerConnectorDelivery')"
+                          (click)="insertTextTemplate(t.name)"
+                        >
+                          <code class="small text-truncate">{{ '{{tt:' + t.name + '}}' }}</code>
+                          @if (t.defaultValue) {
+                            <span class="small text-muted-2 text-truncate">{{
+                              t.defaultValue
+                            }}</span>
+                          }
+                        </button>
+                      } @empty {
+                        <div class="px-3 py-2 small text-muted-2">
+                          {{ tr('compose.noTextTemplateMatches') }}
+                        </div>
+                      }
+                    </div>
+                    <div class="px-3 py-2 border-top small text-muted-2">
+                      <i class="bi bi-info-circle me-1"></i
+                      >{{ tr('compose.resolvedPerConnectorDelivery') }}
+                    </div>
+                  </div>
                 </div>
               }
               @if (tagsByTarget().some((r) => !r.supportsTags)) {
@@ -108,24 +150,125 @@
             <div class="mb-0">
               <div class="d-flex justify-content-between align-items-end gap-2 mb-1">
                 <label class="form-label mb-0" for="tags">{{ tr('compose.tags') }}</label>
-                @if (tagPresetList().length) {
-                  <div class="input-group input-group-sm" style="width: auto">
-                    <label class="input-group-text" for="tagPreset">{{
-                      tr('compose.preset')
-                    }}</label>
-                    <select
-                      id="tagPreset"
-                      class="form-select form-select-sm"
-                      [ngModel]="tagPresetId()"
-                      (ngModelChange)="applyTagPreset($event)"
+                <div
+                  #presetDropdown
+                  class="dropdown"
+                  (shown.bs.dropdown)="onTagPresetMenuShown(presetDropdown)"
+                >
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-outline-secondary dropdown-toggle"
+                    data-bs-toggle="dropdown"
+                    aria-expanded="false"
+                  >
+                    <i class="bi bi-tags me-1"></i>{{ tr('compose.tagPresets') }}
+                    @if (tagPresetList().length) {
+                      <span class="badge rounded-pill text-bg-light ms-1">{{
+                        tagPresetList().length
+                      }}</span>
+                    }
+                  </button>
+                  <div class="dropdown-menu dropdown-menu-end shadow p-0 picker-menu">
+                    @if (tagPresetList().length) {
+                      <div class="p-2 border-bottom">
+                        <input
+                          type="search"
+                          class="form-control form-control-sm"
+                          [placeholder]="tr('compose.filterTagPresets')"
+                          [attr.aria-label]="tr('compose.filterTagPresets')"
+                          [ngModel]="tagPresetFilter()"
+                          (ngModelChange)="tagPresetFilter.set($event)"
+                        />
+                      </div>
+                      <div class="picker-list py-1">
+                        @for (p of filteredTagPresets(); track p.id) {
+                          <div class="preset-row d-flex align-items-start">
+                            <button
+                              type="button"
+                              class="dropdown-item py-1 min-w-0"
+                              [class.active]="p.id === tagPresetId()"
+                              [title]="tr('compose.replaceTagsWithPreset')"
+                              (click)="applyTagPreset(p.id)"
+                            >
+                              <span class="d-block fw-semibold small text-truncate">{{
+                                p.name
+                              }}</span>
+                              <span class="preset-tags">
+                                @for (tag of p.tags.slice(0, 6); track $index) {
+                                  <span class="badge text-bg-light fw-normal">{{ tag }}</span>
+                                }
+                                @if (p.tags.length > 6) {
+                                  <span class="badge text-bg-light fw-normal"
+                                    >+{{ p.tags.length - 6 }}</span
+                                  >
+                                }
+                              </span>
+                            </button>
+                            <button
+                              type="button"
+                              class="btn btn-sm btn-link text-muted-2 px-2 py-1 mt-1"
+                              [title]="tr('compose.addPresetTags')"
+                              [attr.aria-label]="tr('compose.addPresetTags') + ': ' + p.name"
+                              (click)="addTagPreset(p.id)"
+                            >
+                              <i class="bi bi-plus-circle"></i>
+                            </button>
+                          </div>
+                        } @empty {
+                          <div class="px-3 py-2 small text-muted-2">
+                            {{ tr('compose.noTagPresetMatches') }}
+                          </div>
+                        }
+                      </div>
+                    } @else {
+                      <div class="px-3 py-2 small text-muted-2">
+                        {{ tr('compose.noTagPresetsYet') }}
+                      </div>
+                    }
+                    <form
+                      class="p-2 border-top"
+                      (submit)="$event.preventDefault(); saveTagPreset()"
                     >
-                      <option value="">{{ tr('compose.loadPreset') }}</option>
-                      @for (p of tagPresetList(); track p.id) {
-                        <option [value]="p.id">{{ p.name }}</option>
-                      }
-                    </select>
+                      <label class="form-label small mb-1" for="newPresetName">{{
+                        tr('compose.saveTagsAsPreset')
+                      }}</label>
+                      <div class="input-group input-group-sm">
+                        <input
+                          id="newPresetName"
+                          name="newPresetName"
+                          class="form-control"
+                          maxlength="100"
+                          [placeholder]="tr('compose.presetName')"
+                          [ngModel]="newPresetName()"
+                          (ngModelChange)="newPresetName.set($event)"
+                          [disabled]="!parsedTags().length"
+                        />
+                        <button
+                          type="submit"
+                          class="btn btn-primary"
+                          [disabled]="
+                            !parsedTags().length || !newPresetName().trim() || savingPreset()
+                          "
+                        >
+                          {{
+                            presetNameMatch()
+                              ? tr('compose.updatePreset')
+                              : tr('compose.savePreset')
+                          }}
+                        </button>
+                      </div>
+                      <div class="form-text small mb-0">
+                        @if (!parsedTags().length) {
+                          {{ tr('compose.enterTagsToSavePreset') }}
+                        } @else if (presetNameMatch()) {
+                          {{ tr('compose.presetWillBeUpdated', { name: presetNameMatch()!.name }) }}
+                        } @else {
+                          {{ tr('compose.presetTagCount', { count: parsedTags().length }) }}
+                        }
+                      </div>
+                    </form>
                   </div>
-                }
+                </div>
               </div>
               <input
                 id="tags"
@@ -742,8 +885,7 @@
                     connectors: names(unconfiguredMultiTargetConnectors()),
                   })
                 }}
-                <a routerLink="/connectors">{{ tr('compose.manageConnectors') }}</a
-                >.
+                <a routerLink="/connectors">{{ tr('compose.manageConnectors') }}</a>.
               </div>
             }
           </div>

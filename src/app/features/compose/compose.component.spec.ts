@@ -1,12 +1,13 @@
 import type { MockedObject } from 'vitest';
 import { HttpResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
-import { of } from 'rxjs';
+import { Router, provideRouter } from '@angular/router';
+import { of, throwError } from 'rxjs';
 
 import {
   MediaRef,
   PostContent,
+  TagPreset,
   ServiceDefinition,
   UserConnector,
   MediaFramingMode,
@@ -1320,5 +1321,248 @@ describe('ComposeComponent — DeviantArt', () => {
     }));
     cmp.mediaItems.set([image('clip.mp4', 'video/mp4', true)]);
     expect(cmp.videoUnsupportedTargets()).toEqual([]);
+  });
+});
+
+describe('ComposeComponent — text template picker', () => {
+  const templates = [
+    { id: 't1', name: 'Signature', defaultValue: 'Thanks for looking!', connectorValues: {} },
+    { id: 't2', name: 'Commissions', defaultValue: 'Slots open now', connectorValues: {} },
+    { id: 't3', name: 'Ko-fi', defaultValue: 'Tip jar link', connectorValues: {} },
+  ];
+
+  const mastodonConnector: UserConnector = {
+    id: 'conn-1',
+    serviceDefinitionId: 'Mastodon',
+    platform: 'Mastodon',
+    displayName: 'My Mastodon',
+    configJson: '{}',
+    enabled: true,
+    defaultIncludeTags: true,
+    defaultRating: null,
+    credentialSource: null,
+  };
+
+  const mastodonDefinition: ServiceDefinition = {
+    id: 'Mastodon',
+    name: 'Mastodon',
+    enabled: true,
+    configSchema: '{}',
+    secureConfigSchema: null,
+    postOptionsSchema: null,
+    platform: 'Mastodon',
+    supportsTitle: true,
+    supportsMedia: true,
+    supportsThreads: true,
+    maxContentLength: 500,
+    supportsOAuth: true,
+    supportsCookiePairing: false,
+    supportsRating: false,
+    requiresRating: false,
+    supportsTags: false,
+    requiresTags: false,
+    minTags: 0,
+    requiresMedia: false,
+    supportsTextOnly: false,
+    warning: null,
+    supportsMultipleTargets: false,
+    supportsContentWarning: true,
+    supportsRepost: true,
+    supportsDelete: true,
+  };
+
+  let tagPresetsService: { list: ReturnType<typeof vi.fn>; upsert: ReturnType<typeof vi.fn> };
+  let toast: {
+    success: ReturnType<typeof vi.fn>;
+    error: ReturnType<typeof vi.fn>;
+    warning: ReturnType<typeof vi.fn>;
+  };
+
+  function configure(presets: TagPreset[] = []): ComponentFixture<ComposeComponent> {
+    tagPresetsService = { list: vi.fn().mockReturnValue(of(presets)), upsert: vi.fn() };
+    toast = { success: vi.fn(), error: vi.fn(), warning: vi.fn() };
+    TestBed.configureTestingModule({
+      imports: [ComposeComponent, translocoTesting()],
+      providers: [
+        {
+          provide: ConnectorsService,
+          useValue: {
+            list: vi.fn().mockReturnValue(of([mastodonConnector])),
+            listAllDestinations: vi.fn().mockReturnValue(of([])),
+            checkMedia: vi.fn().mockReturnValue(of([])),
+          },
+        },
+        { provide: TemplatesService, useValue: { list: vi.fn().mockReturnValue(of([])) } },
+        { provide: TagPresetsService, useValue: tagPresetsService },
+        {
+          provide: TextTemplatesService,
+          useValue: { list: vi.fn().mockReturnValue(of(templates)) },
+        },
+        {
+          provide: ServicesService,
+          useValue: { list: vi.fn().mockReturnValue(of([mastodonDefinition])) },
+        },
+        { provide: PostsService, useValue: { list: vi.fn() } },
+        {
+          provide: MediaService,
+          useValue: { getLimits: vi.fn().mockReturnValue(of({ maxUploadSizeBytes: null })) },
+        },
+        { provide: ToastService, useValue: toast },
+        provideRouter([]),
+      ],
+    });
+    const fixture = TestBed.createComponent(ComposeComponent);
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  function textarea(fixture: ComponentFixture<ComposeComponent>): HTMLTextAreaElement {
+    return fixture.nativeElement.querySelector('#desc');
+  }
+
+  it('renders one picker button instead of a chip per template', () => {
+    const fixture = configure();
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelectorAll('[data-bs-toggle="dropdown"]').length).toBeGreaterThan(0);
+    expect(el.querySelectorAll('.picker-list .dropdown-item[title]').length).toBe(3);
+  });
+
+  it('sorts templates by name and filters on name or default value', () => {
+    const c = configure().componentInstance;
+    expect(c.filteredTextTemplates().map((t) => t.name)).toEqual([
+      'Commissions',
+      'Ko-fi',
+      'Signature',
+    ]);
+    c.textTemplateFilter.set('sig');
+    expect(c.filteredTextTemplates().map((t) => t.name)).toEqual(['Signature']);
+    c.textTemplateFilter.set('TIP JAR');
+    expect(c.filteredTextTemplates().map((t) => t.name)).toEqual(['Ko-fi']);
+    c.textTemplateFilter.set('nothing like this');
+    expect(c.filteredTextTemplates()).toEqual([]);
+  });
+
+  it('appends with a separating space when the description has not been focused', () => {
+    const c = configure().componentInstance;
+    c.description.set('New piece');
+    c.insertTextTemplate('Signature');
+    expect(c.description()).toBe('New piece {{tt:Signature}}');
+  });
+
+  it('inserts at the caret position the description had when it lost focus', () => {
+    const fixture = configure();
+    const c = fixture.componentInstance;
+    c.description.set('Hello world');
+    fixture.detectChanges();
+    const ta = textarea(fixture);
+    ta.value = 'Hello world';
+    ta.setSelectionRange(5, 5);
+    ta.dispatchEvent(new Event('blur'));
+    c.insertTextTemplate('Signature');
+    expect(c.description()).toBe('Hello {{tt:Signature}} world');
+  });
+
+  it('replaces a selected range', () => {
+    const fixture = configure();
+    const c = fixture.componentInstance;
+    c.description.set('Hello PLACEHOLDER!');
+    fixture.detectChanges();
+    const ta = textarea(fixture);
+    ta.value = 'Hello PLACEHOLDER!';
+    ta.setSelectionRange(6, 17);
+    ta.dispatchEvent(new Event('blur'));
+    c.insertTextTemplate('Ko-fi');
+    expect(c.description()).toBe('Hello {{tt:Ko-fi}}!');
+  });
+
+  it('clears the filter after inserting', () => {
+    const c = configure().componentInstance;
+    c.textTemplateFilter.set('sig');
+    c.insertTextTemplate('Signature');
+    expect(c.textTemplateFilter()).toBe('');
+  });
+
+  describe('tag presets', () => {
+    const presets: TagPreset[] = [
+      { id: 'p1', name: 'Fox art', tags: ['fox', 'digital art', 'illustration'] },
+      { id: 'p2', name: 'Commissions', tags: ['commission', 'open'] },
+    ];
+
+    it('filters presets on name or tag, sorted by name', () => {
+      const c = configure(presets).componentInstance;
+      expect(c.filteredTagPresets().map((p) => p.name)).toEqual(['Commissions', 'Fox art']);
+      c.tagPresetFilter.set('ILLUS');
+      expect(c.filteredTagPresets().map((p) => p.name)).toEqual(['Fox art']);
+    });
+
+    it('replaces the tags when a preset is applied', () => {
+      const c = configure(presets).componentInstance;
+      c.tags.set('old, stuff');
+      c.applyTagPreset('p2');
+      expect(c.tags()).toBe('commission, open');
+    });
+
+    it('adds a preset to the current tags without duplicates', () => {
+      const c = configure(presets).componentInstance;
+      c.tags.set('Fox, sketch');
+      c.addTagPreset('p1');
+      expect(c.tags()).toBe('Fox, sketch, digital art, illustration');
+    });
+
+    it('saves the current tags as a new preset', () => {
+      const c = configure(presets).componentInstance;
+      const saved = { id: 'p3', name: 'Stream', tags: ['live', 'twitch'] };
+      tagPresetsService.upsert.mockReturnValue(of(saved));
+      c.tags.set('live, twitch');
+      c.newPresetName.set('  Stream ');
+      c.saveTagPreset();
+      expect(tagPresetsService.upsert).toHaveBeenCalledWith({
+        id: null,
+        name: 'Stream',
+        tags: ['live', 'twitch'],
+      });
+      expect(c.tagPresetList().map((p) => p.id)).toContain('p3');
+      expect(c.newPresetName()).toBe('');
+      expect(c.tagPresetId()).toBe('p3');
+      expect(toast.success).toHaveBeenCalled();
+    });
+
+    it('updates the existing preset when the name matches, case-insensitively', () => {
+      const c = configure(presets).componentInstance;
+      tagPresetsService.upsert.mockReturnValue(
+        of({ id: 'p2', name: 'commissions', tags: ['slots'] }),
+      );
+      c.tags.set('slots');
+      c.newPresetName.set('commissions');
+      expect(c.presetNameMatch()?.id).toBe('p2');
+      c.saveTagPreset();
+      expect(tagPresetsService.upsert).toHaveBeenCalledWith({
+        id: 'p2',
+        name: 'commissions',
+        tags: ['slots'],
+      });
+      expect(c.tagPresetList().filter((p) => p.id === 'p2')).toEqual([
+        { id: 'p2', name: 'commissions', tags: ['slots'] },
+      ]);
+    });
+
+    it('does not save without tags or a name, and reports a failed save', () => {
+      const c = configure(presets).componentInstance;
+      c.newPresetName.set('Empty');
+      c.saveTagPreset();
+      expect(tagPresetsService.upsert).not.toHaveBeenCalled();
+
+      tagPresetsService.upsert.mockReturnValue(throwError(() => new Error('boom')));
+      c.tags.set('a, b');
+      c.saveTagPreset();
+      expect(toast.error).toHaveBeenCalled();
+      expect(c.savingPreset()).toBe(false);
+    });
+
+    it('offers the presets menu and save form even with no presets yet', () => {
+      const fixture = configure([]);
+      const el: HTMLElement = fixture.nativeElement;
+      expect(el.querySelector('#newPresetName')).not.toBeNull();
+    });
   });
 });

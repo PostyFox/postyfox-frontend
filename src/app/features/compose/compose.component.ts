@@ -1,5 +1,5 @@
 import { HttpErrorResponse, HttpEventType } from '@angular/common/http';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal, viewChild, type ElementRef } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { TranslocoDirective, translate } from '@jsverse/transloco';
@@ -130,6 +130,11 @@ interface TargetOptionsGroup {
   fields: { key: string; descriptor: FieldDescriptor }[];
 }
 
+/** Bootstrap's bundle (angular.json scripts) exposes its plugins on window. */
+type BootstrapWindow = Window & {
+  bootstrap?: { Dropdown: { getOrCreateInstance(el: Element): { hide(): void } } };
+};
+
 @Component({
   selector: 'app-compose',
   imports: [
@@ -142,6 +147,31 @@ interface TargetOptionsGroup {
     CropEditorComponent,
   ],
   templateUrl: './compose.component.html',
+  styles: `
+    .picker-menu {
+      width: min(26rem, calc(100vw - 2rem));
+    }
+    .picker-list {
+      max-height: 16rem;
+      overflow-y: auto;
+    }
+    .picker-list .dropdown-item {
+      white-space: normal;
+      min-width: 0;
+    }
+    .picker-list .text-truncate {
+      max-width: 100%;
+    }
+    .preset-row .dropdown-item {
+      flex: 1 1 auto;
+    }
+    .preset-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.25rem;
+      margin-top: 0.15rem;
+    }
+  `,
 })
 export class ComposeComponent {
   private connectors = inject(ConnectorsService);
@@ -160,6 +190,20 @@ export class ComposeComponent {
   readonly tagPresetList = signal<TagPreset[]>([]);
   /** Available {{tt:name}} tokens: just for the compose hint; resolution happens server-side. */
   readonly textTemplateList = signal<TextTemplate[]>([]);
+  /** Filter text for the text-template picker; matches name or default value. */
+  readonly textTemplateFilter = signal('');
+  readonly filteredTextTemplates = computed(() => {
+    const q = this.textTemplateFilter().trim().toLowerCase();
+    const list = [...this.textTemplateList()].sort((a, b) => a.name.localeCompare(b.name));
+    return q
+      ? list.filter(
+          (t) => t.name.toLowerCase().includes(q) || t.defaultValue.toLowerCase().includes(q),
+        )
+      : list;
+  });
+  private readonly descriptionInput = viewChild<ElementRef<HTMLTextAreaElement>>('descInput');
+  /** Caret/selection in the description when it last lost focus; null until the user has been in it. */
+  private descriptionCaret: { start: number; end: number } | null = null;
   readonly catalogue = signal<ServiceDefinition[]>([]);
   brand = brandFor;
   readonly loading = signal(true);
@@ -175,6 +219,26 @@ export class ComposeComponent {
   readonly tags = signal('');
   /** Which tag preset is selected in the "load a tag preset" dropdown; not submitted, just a UI aid. */
   readonly tagPresetId = signal('');
+  /** Filter text for the tag-preset picker; matches preset name or any of its tags. */
+  readonly tagPresetFilter = signal('');
+  readonly filteredTagPresets = computed(() => {
+    const q = this.tagPresetFilter().trim().toLowerCase();
+    const list = [...this.tagPresetList()].sort((a, b) => a.name.localeCompare(b.name));
+    return q
+      ? list.filter(
+          (p) =>
+            p.name.toLowerCase().includes(q) || p.tags.some((t) => t.toLowerCase().includes(q)),
+        )
+      : list;
+  });
+  /** Name typed into "save current tags as a preset". */
+  readonly newPresetName = signal('');
+  readonly savingPreset = signal(false);
+  /** The existing preset a save would overwrite (same name, case-insensitive), if any. */
+  readonly presetNameMatch = computed(() => {
+    const name = this.newPresetName().trim().toLowerCase();
+    return name ? (this.tagPresetList().find((p) => p.name.toLowerCase() === name) ?? null) : null;
+  });
   readonly templateId = signal('');
   readonly variables = signal<Variable[]>([]);
   readonly mediaItems = signal<MediaItem[]>([]);
@@ -756,14 +820,102 @@ export class ComposeComponent {
     if (preset) this.tags.set(preset.tags.join(', '));
   }
 
+  /** Adds a preset's tags to the ones already entered, skipping any already there (case-insensitive). */
+  addTagPreset(id: string): void {
+    const preset = this.tagPresetList().find((p) => p.id === id);
+    if (!preset) return;
+    const current = this.parsedTags();
+    const seen = new Set(current.map((t) => t.toLowerCase()));
+    const merged = [...current];
+    for (const tag of preset.tags) {
+      if (!seen.has(tag.toLowerCase())) {
+        seen.add(tag.toLowerCase());
+        merged.push(tag);
+      }
+    }
+    this.tags.set(merged.join(', '));
+  }
+
   /**
-   * Appends a `{{tt:name}}` reference to the description: resolution (per-connector override, else
-   * the template's default, else blank) happens server-side at delivery, not here.
+   * Saves the current tags as a preset. A name matching an existing preset updates that preset
+   * rather than creating a second one with the same name.
+   */
+  saveTagPreset(): void {
+    const name = this.newPresetName().trim();
+    const tags = this.parsedTags();
+    if (!name || !tags.length || this.savingPreset()) return;
+    const existing = this.presetNameMatch();
+    this.savingPreset.set(true);
+    this.tagPresets.upsert({ id: existing?.id ?? null, name, tags }).subscribe({
+      next: (saved) => {
+        this.tagPresetList.update((list) => [...list.filter((p) => p.id !== saved.id), saved]);
+        this.tagPresetId.set(saved.id);
+        this.newPresetName.set('');
+        this.savingPreset.set(false);
+        this.toast.success(
+          translate(existing ? 'compose.tagPresetUpdated' : 'compose.tagPresetSaved', {
+            name: saved.name,
+          }),
+        );
+      },
+      error: () => {
+        this.savingPreset.set(false);
+        this.toast.error(translate('compose.couldNotSaveTagPreset'));
+      },
+    });
+  }
+
+  /** Resets the preset filter and focuses its search box (if shown) each time the menu opens. */
+  onTagPresetMenuShown(dropdown: HTMLElement): void {
+    this.tagPresetFilter.set('');
+    dropdown.querySelector<HTMLInputElement>('input[type="search"]')?.focus();
+  }
+
+  /**
+   * Inserts a `{{tt:name}}` reference at the description's cursor (or appends it if the field hasn't
+   * been focused). Resolution (per-connector override, else the template's default, else blank)
+   * happens server-side at delivery, not here.
    */
   insertTextTemplate(name: string): void {
+    const token = `{{tt:${name}}}`;
     const current = this.description();
-    const separator = current && !current.endsWith(' ') && !current.endsWith('\n') ? ' ' : '';
-    this.description.set(`${current}${separator}{{tt:${name}}}`);
+    const el = this.descriptionInput()?.nativeElement;
+    const start = Math.min(this.descriptionCaret?.start ?? current.length, current.length);
+    const end = Math.min(this.descriptionCaret?.end ?? current.length, current.length);
+    const before = current.slice(0, start);
+    const after = current.slice(end);
+    const lead = before && !/\s$/.test(before) ? ' ' : '';
+    // Separate from a following word, but not from punctuation ("{{tt:x}}!").
+    const trail = /^[\p{L}\p{N}]/u.test(after) ? ' ' : '';
+    this.description.set(`${before}${lead}${token}${trail}${after}`);
+    this.textTemplateFilter.set('');
+    const caret = before.length + lead.length + token.length;
+    this.descriptionCaret = { start: caret, end: caret };
+    if (el) {
+      // Wait for ngModel to write the new value before restoring focus and the caret.
+      setTimeout(() => {
+        el.focus();
+        el.setSelectionRange(caret, caret);
+      });
+    }
+  }
+
+  rememberDescriptionCaret(el: HTMLTextAreaElement): void {
+    this.descriptionCaret = { start: el.selectionStart, end: el.selectionEnd };
+  }
+
+  /** Enter in the picker's filter: inserts the only remaining match and closes the menu. */
+  insertSingleMatch(toggle: HTMLElement): void {
+    const matches = this.filteredTextTemplates();
+    if (matches.length !== 1) return;
+    this.insertTextTemplate(matches[0].name);
+    (window as BootstrapWindow).bootstrap?.Dropdown.getOrCreateInstance(toggle).hide();
+  }
+
+  /** Resets the picker filter and focuses its search box each time the menu opens. */
+  onTextTemplateMenuShown(filter: HTMLInputElement | null): void {
+    this.textTemplateFilter.set('');
+    filter?.focus();
   }
 
   /**
