@@ -1,37 +1,74 @@
+import { DatePipe } from '@angular/common';
 import { Component, Input, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { TranslocoDirective, translate } from '@jsverse/transloco';
-import { Subscription, switchMap, timer } from 'rxjs';
+import { Subscription, forkJoin, switchMap, timer } from 'rxjs';
 import {
   AutomationAction,
   AutomationStatus,
   ContentRating,
+  FollowUpStatus,
+  PostFollowUp,
+  PostRootStatus,
   PostStatus,
   PostTargetAutomation,
   PostTargetStatus,
+  Sequence,
+  SequenceStep,
+  SequenceStepAction,
 } from '../../core/models/api.models';
+import { TargetOption, isStepValid, newStep, targetOptions } from '../../core/models/sequence.util';
 import { contentRatingOptions } from '../../core/models/platforms';
 import {
   ROOT_STATUS_META,
   TARGET_STATUS_META,
   isRootStatusPending,
 } from '../../core/models/status.util';
+import { ConnectorsService } from '../../core/services/connectors.service';
 import { PostsService } from '../../core/services/posts.service';
+import { SequencesService } from '../../core/services/sequences.service';
+import { ServicesService } from '../../core/services/services.service';
 import { ToastService } from '../../core/services/toast.service';
 import { PageHeaderComponent } from '../../shared/components/page-header.component';
+import { SequenceStepEditorComponent } from '../../shared/components/sequence-step-editor.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge.component';
 
 @Component({
   selector: 'app-post-status',
-  imports: [TranslocoDirective, RouterLink, PageHeaderComponent, StatusBadgeComponent],
+  imports: [
+    TranslocoDirective,
+    FormsModule,
+    DatePipe,
+    RouterLink,
+    PageHeaderComponent,
+    StatusBadgeComponent,
+    SequenceStepEditorComponent,
+  ],
   templateUrl: './post-status.component.html',
 })
 export class PostStatusComponent implements OnInit, OnDestroy {
   /** Bound from the `:id` route param (withComponentInputBinding). */
-  @Input() id!: string;
+  @Input() set id(value: string) {
+    // Parent/child links swap the id without recreating the component.
+    const changed = this.postId !== '' && this.postId !== value;
+    this.postId = value;
+    if (changed) {
+      this.stop();
+      this.status.set(null);
+      this.loading.set(true);
+      this.notFound.set(false);
+      this.adding.set(null);
+      this.start();
+    }
+  }
+  private postId = '';
 
   private posts = inject(PostsService);
   private toast = inject(ToastService);
+  private sequences = inject(SequencesService);
+  private connectors = inject(ConnectorsService);
+  private services = inject(ServicesService);
   private sub?: Subscription;
 
   readonly status = signal<PostStatus | null>(null);
@@ -41,6 +78,26 @@ export class PostStatusComponent implements OnInit, OnDestroy {
   /** Automation ids with a cancel in flight, so their button disables/spins. */
   readonly cancellingAutomation = signal<Set<string>>(new Set());
   readonly automationStatus = AutomationStatus;
+
+  readonly followUpStatus = FollowUpStatus;
+  readonly stepAction = SequenceStepAction;
+  /** The quick follow-up being written, or null when the form is closed. */
+  readonly adding = signal<SequenceStep | null>(null);
+  readonly savingFollowUp = signal(false);
+  readonly sequenceList = signal<Sequence[]>([]);
+  readonly sequenceId = signal('');
+  readonly targetOptions = signal<TargetOption[]>([]);
+  readonly canAddFollowUp = computed(() => {
+    const root = this.status()?.rootStatus;
+    return (
+      root !== undefined &&
+      ![PostRootStatus.Draft, PostRootStatus.Failed, PostRootStatus.Cancelled].includes(root)
+    );
+  });
+  readonly canSaveFollowUp = computed(() => {
+    const step = this.adding();
+    return !this.savingFollowUp() && (!!this.sequenceId() || (!!step && isStepValid(step)));
+  });
 
   readonly rootMeta = computed(() => {
     const s = this.status();
@@ -88,9 +145,56 @@ export class PostStatusComponent implements OnInit, OnDestroy {
     });
   }
 
+  openFollowUp(): void {
+    this.sequenceId.set('');
+    this.adding.set(newStep());
+    forkJoin({
+      sequences: this.sequences.list(),
+      connectors: this.connectors.list(),
+      destinations: this.connectors.listAllDestinations(),
+      catalogue: this.services.list(),
+    }).subscribe({
+      next: (r) => {
+        this.sequenceList.set(r.sequences);
+        this.targetOptions.set(targetOptions(r.connectors, r.destinations, r.catalogue));
+      },
+      error: () => this.toast.error(translate('sequences.couldNotLoadTargets')),
+    });
+  }
+
+  saveFollowUp(): void {
+    const step = this.adding();
+    if (!step || !this.canSaveFollowUp()) return;
+    const sequenceId = this.sequenceId();
+    this.savingFollowUp.set(true);
+    this.posts.addFollowUps(this.postId, sequenceId ? { sequenceId } : { step }).subscribe({
+      next: () => {
+        this.toast.success(translate('postStatus.followUpAdded'));
+        this.savingFollowUp.set(false);
+        this.adding.set(null);
+        this.refreshOnce();
+      },
+      error: (err) => {
+        this.toast.error(translate('postStatus.couldNotAddFollowUp'), err?.error?.error);
+        this.savingFollowUp.set(false);
+      },
+    });
+  }
+
+  stopFollowUp(f: PostFollowUp): void {
+    this.posts.stopFollowUp(this.postId, f.id).subscribe({
+      next: () => {
+        this.toast.success(translate('postStatus.followUpStopped'));
+        this.refreshOnce();
+      },
+      error: (err) =>
+        this.toast.error(translate('postStatus.couldNotStopFollowUp'), err?.error?.error),
+    });
+  }
+
   /** One-off refresh outside the poll cadence, after cancelling an automation. */
   private refreshOnce(): void {
-    this.posts.getStatus(this.id).subscribe({
+    this.posts.getStatus(this.postId).subscribe({
       next: (s) => {
         this.status.set(s);
         this.cancellingAutomation.set(new Set());
@@ -100,9 +204,13 @@ export class PostStatusComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    this.start();
+  }
+
+  private start(): void {
     // Poll every 3s while the post is still in flight; stop once terminal.
     this.sub = timer(0, 3000)
-      .pipe(switchMap(() => this.posts.getStatus(this.id)))
+      .pipe(switchMap(() => this.posts.getStatus(this.postId)))
       .subscribe({
         next: (s) => {
           this.status.set(s);

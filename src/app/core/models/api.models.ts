@@ -577,6 +577,69 @@ export interface CreatePostRequest {
    * edited and eventually published (`POST /{id}/publish`).
    */
   isDraft?: boolean;
+  /** A sequence (issue #36) whose steps are attached as follow-ups once the post is submitted. */
+  sequenceId?: string | null;
+}
+
+/** What a follow-up step does (issue #36). */
+export enum SequenceStepAction {
+  Post = 0,
+  /** Repost the parent on every target that supports it. */
+  Repost = 1,
+}
+
+/** Lifecycle of a follow-up attached to a post. */
+export enum FollowUpStatus {
+  Active = 0,
+  Done = 1,
+  Failed = 2,
+  Cancelled = 3,
+}
+
+/** One follow-up step. Delay and repeats count from the parent post's delivery. */
+export interface SequenceStep {
+  action: SequenceStepAction;
+  delayHours: number;
+  title: string | null;
+  /** One used per run, in rotation. */
+  bodies: string[];
+  /** Empty means the parent's tags. */
+  tags: string[];
+  /** Empty means the parent's targets. */
+  targets: string[];
+  includeParentMedia: boolean;
+  /** Null runs once. */
+  repeatHours: number | null;
+  maxRuns: number | null;
+  endAt: string | null;
+}
+
+export interface Sequence {
+  id: string;
+  name: string;
+  steps: SequenceStep[];
+}
+
+export interface SequenceUpsertRequest {
+  id?: string | null;
+  name: string;
+  steps: SequenceStep[];
+}
+
+/** Either a saved sequence or a single step. */
+export interface AddFollowUpsRequest {
+  sequenceId?: string;
+  step?: SequenceStep;
+}
+
+export interface PostFollowUp {
+  id: string;
+  step: SequenceStep;
+  status: FollowUpStatus;
+  nextRunAt: string | null;
+  runCount: number;
+  lastPostId: string | null;
+  error: string | null;
 }
 
 /** One "do X after Y hours" automation rule requested for a target (issue #323). */
@@ -624,6 +687,9 @@ export interface PostStatus {
   postId: string;
   rootStatus: PostRootStatus;
   targets: PostTargetStatus[];
+  /** The post this one follows up (issue #36), if any. */
+  parentPostId?: string | null;
+  followUps?: PostFollowUp[] | null;
 }
 
 /** Authored content of a post (`GET /api/posts/{id}/content`), used to re-seed the compose form. */
@@ -649,6 +715,8 @@ export interface PostContent {
   targetRating: Record<string, ContentRating>;
   /** The per-target automation rules (issue #323) it was created with, keyed by connector id. */
   targetAutomations: Record<string, AutomationRequest[]>;
+  /** A draft's chosen sequence (issue #36). */
+  sequenceId?: string | null;
 }
 
 /** Lightweight row from `GET /api/posts` (list / activity view, no per-target detail). */

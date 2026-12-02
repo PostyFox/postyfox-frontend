@@ -82,6 +82,9 @@ export class PostsComponent implements OnInit, OnDestroy {
       .filter((p) => this.isScheduled(p))
       .sort((a, b) => Date.parse(a.postAt!) - Date.parse(b.postAt!)),
   );
+  /** Posts found to be impossible to recreate because their media is gone. */
+  readonly mediaPurged = signal<Set<string>>(new Set());
+
   /** Pending automation rules across submitted posts, soonest first. */
   readonly upcomingAutomations = computed(() =>
     this.all()
@@ -259,8 +262,13 @@ export class PostsComponent implements OnInit, OnDestroy {
         this.setBusy(p.postId, false);
         this.router.navigate(['/compose'], { state: { prefill } });
       },
-      error: () => {
+      error: (err) => {
         this.setBusy(p.postId, false);
+        if (err?.status === 409) {
+          this.mediaPurged.update((s) => new Set(s).add(p.postId));
+          this.toast.error(translate('posts.mediaPurged'));
+          return;
+        }
         this.toast.error(translate('posts.couldNotLoadPost'));
       },
     });

@@ -128,6 +128,20 @@ describe('PostsComponent', () => {
   // Due but not yet picked up by the scheduler: it's active, not scheduled.
   const overdue = post('overdue', PostRootStatus.Queued, new Date(2026, 9, 8, 11).toISOString());
 
+  it('disables "Post again" once the media is reported purged', () => {
+    const el = render([post('a', PostRootStatus.Delivered)]);
+    const button = () =>
+      [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Post again')!;
+    button().click();
+    TestBed.inject(HttpTestingController)
+      .expectOne(`${environment.apiBaseUrl}/posts/a/duplicate`)
+      .flush({ error: 'gone' }, { status: 409, statusText: 'Conflict' });
+    fixture.detectChanges();
+
+    expect(button().disabled).toBe(true);
+    expect(button().title).toContain('no longer available');
+  });
+
   it('splits future scheduled posts out of active, soonest first', () => {
     fixture = TestBed.createComponent(PostsComponent);
     const c = fixture.componentInstance;

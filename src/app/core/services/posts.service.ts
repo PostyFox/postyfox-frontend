@@ -3,6 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import {
+  AddFollowUpsRequest,
   CreatePostRequest,
   CreatePostResponse,
   DeleteHistoryResponse,
@@ -72,6 +73,16 @@ export class PostsService {
    */
   cancelAutomation(postId: string, automationId: string): Observable<void> {
     return this.http.delete<void>(`${this.base}/${postId}/automations/${automationId}`);
+  }
+
+  /** Attaches a saved sequence or a single step to a submitted post (issue #36). */
+  addFollowUps(postId: string, body: AddFollowUpsRequest): Observable<void> {
+    return this.http.post<void>(`${this.base}/${postId}/follow-ups`, body);
+  }
+
+  /** Stops a follow-up's remaining runs. 409 if it has already finished. */
+  stopFollowUp(postId: string, followUpId: string): Observable<void> {
+    return this.http.delete<void>(`${this.base}/${postId}/follow-ups/${followUpId}`);
   }
 
   /**
