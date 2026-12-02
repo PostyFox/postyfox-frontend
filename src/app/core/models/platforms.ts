@@ -205,6 +205,13 @@ const BRANDS: Record<string, PlatformBrand> = {
     blurb: 'platforms.DeviantArt.blurb',
     setup: 'platforms.DeviantArt.setup',
   },
+  LinkedIn: {
+    label: 'LinkedIn',
+    icon: 'bi-linkedin',
+    color: '#0A66C2',
+    blurb: 'platforms.LinkedIn.blurb',
+    setup: 'platforms.LinkedIn.setup',
+  },
 };
 
 const FALLBACK: PlatformBrand = { label: '', icon: 'bi-plug', color: '#8c57ff' };

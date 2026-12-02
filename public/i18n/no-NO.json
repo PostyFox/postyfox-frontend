@@ -751,6 +751,10 @@
       "contentWarning": "Content warning",
       "chars": "{{ count }} chars",
       "noLimit": "No limit"
+    },
+    "LinkedIn": {
+      "blurb": "Share posts and images to your LinkedIn feed.",
+      "setup": "Connect with LinkedIn to authorise your account. Posts go to your personal feed with up to 20 images; LinkedIn asks you to reconnect every 60 days."
     }
   },
   "rating": {
