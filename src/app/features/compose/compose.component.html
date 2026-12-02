@@ -85,6 +85,11 @@
                   }}
                 </div>
               }
+              @if (advertisingDropped()) {
+                <div class="form-text">
+                  <i class="bi bi-info-circle me-1"></i>{{ tr('compose.advertisingLineDropped') }}
+                </div>
+              }
               @if (textTemplateList().length) {
                 <div class="dropdown mt-2" (shown.bs.dropdown)="onTextTemplateMenuShown(ttFilter)">
                   <button

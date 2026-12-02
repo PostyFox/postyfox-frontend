@@ -15,6 +15,7 @@ import {
 import { ConnectorsService } from '../../core/services/connectors.service';
 import { MediaService } from '../../core/services/media.service';
 import { PostsService } from '../../core/services/posts.service';
+import { ProfileService } from '../../core/services/profile.service';
 import { ServicesService } from '../../core/services/services.service';
 import { SequencesService } from '../../core/services/sequences.service';
 import { TagPresetsService } from '../../core/services/tag-presets.service';
@@ -29,6 +30,8 @@ import { translocoTesting } from '../../../testing/transloco-testing';
  * changeable at any time before submit, deleting the default must promote the next remaining
  * image, and exactly one item is ever flagged default whenever media is attached.
  */
+const profileSettings = { includeAdvertisingLine: false, useGravatar: false };
+
 describe('ComposeComponent — default media selection', () => {
   afterEach(() => vi.unstubAllGlobals());
 
@@ -142,6 +145,7 @@ describe('ComposeComponent — default media selection', () => {
           },
         },
         { provide: SequencesService, useValue: { list: () => of([]) } },
+        { provide: ProfileService, useValue: { getSettings: () => of(profileSettings) } },
         {
           provide: TagPresetsService,
           useValue: {
@@ -362,6 +366,26 @@ describe('ComposeComponent — default media selection', () => {
 
     expect(mediaCard(fixture).textContent).not.toContain('Set as default');
   });
+
+  it('says when the advertising line will not fit, without counting it against the author', async () => {
+    const fixture = configure();
+    const compose = fixture.componentInstance;
+    fixture.detectChanges();
+    await fixture.whenStable();
+    compose.includeAdvertisingLine.set(true);
+    compose.toggleTarget(compose.selectableTargets()[0].selectionId);
+
+    const line = '\n\nSent using PostyFox https://postyfox.com'.length;
+    compose.description.set('a'.repeat(500 - line));
+    expect(compose.advertisingDropped()).toBe(false);
+
+    compose.description.set('a'.repeat(500 - line + 1));
+    expect(compose.advertisingDropped()).toBe(true);
+    expect(compose.overLimit()).toBe(false);
+
+    compose.includeAdvertisingLine.set(false);
+    expect(compose.advertisingDropped()).toBe(false);
+  });
 });
 
 /**
@@ -455,6 +479,7 @@ describe('ComposeComponent — client-side upload size cap', () => {
           },
         },
         { provide: SequencesService, useValue: { list: () => of([]) } },
+        { provide: ProfileService, useValue: { getSettings: () => of(profileSettings) } },
         {
           provide: TagPresetsService,
           useValue: {
@@ -655,6 +680,7 @@ describe('ComposeComponent — media-required platforms (Instagram)', () => {
           },
         },
         { provide: SequencesService, useValue: { list: () => of([]) } },
+        { provide: ProfileService, useValue: { getSettings: () => of(profileSettings) } },
         {
           provide: TagPresetsService,
           useValue: {
@@ -893,6 +919,7 @@ describe('ComposeComponent — text-only posts (FurAffinity journals)', () => {
           },
         },
         { provide: SequencesService, useValue: { list: () => of([]) } },
+        { provide: ProfileService, useValue: { getSettings: () => of(profileSettings) } },
         {
           provide: TagPresetsService,
           useValue: {
@@ -1062,6 +1089,7 @@ describe('ComposeComponent — Artconomy', () => {
           },
         },
         { provide: SequencesService, useValue: { list: () => of([]) } },
+        { provide: ProfileService, useValue: { getSettings: () => of(profileSettings) } },
         {
           provide: TagPresetsService,
           useValue: {
@@ -1222,6 +1250,7 @@ describe('ComposeComponent — DeviantArt', () => {
         },
         { provide: TemplatesService, useValue: { list: vi.fn().mockReturnValue(of([])) } },
         { provide: SequencesService, useValue: { list: () => of([]) } },
+        { provide: ProfileService, useValue: { getSettings: () => of(profileSettings) } },
         { provide: TagPresetsService, useValue: { list: vi.fn().mockReturnValue(of([])) } },
         { provide: TextTemplatesService, useValue: { list: vi.fn().mockReturnValue(of([])) } },
         {
@@ -1401,6 +1430,7 @@ describe('ComposeComponent — text template picker', () => {
         },
         { provide: TemplatesService, useValue: { list: vi.fn().mockReturnValue(of([])) } },
         { provide: SequencesService, useValue: { list: () => of([]) } },
+        { provide: ProfileService, useValue: { getSettings: () => of(profileSettings) } },
         { provide: TagPresetsService, useValue: tagPresetsService },
         {
           provide: TextTemplatesService,

@@ -388,6 +388,18 @@ export function contentLength(platform: string, markdown: string): number {
   ).length;
 }
 
+/**
+ * Characters the "Sent using PostyFox" line adds on `platform`, with its separator; mirrors the
+ * server's `TemplateEngine.AdvertisingLineFor`.
+ */
+export function advertisingLength(platform: string): number {
+  const linked = ['telegram', 'discordwh', 'bluesky'].includes(platform.toLowerCase());
+  const line = linked
+    ? 'Sent using [PostyFox](https://postyfox.com)'
+    : 'Sent using PostyFox https://postyfox.com';
+  return contentLength(platform, line) + '\n\n'.length;
+}
+
 /** Result of {@link previewInlineTags}: which tags fit, and how many had to be dropped. */
 export interface InlineTagsPreview {
   included: string[];

@@ -4,7 +4,7 @@ import { TranslocoService } from '@jsverse/transloco';
 
 import enGB from '../../../../public/i18n/en-GB.json';
 import { translocoTesting } from '../../../testing/transloco-testing';
-import { brandFor, capabilitiesByPlatform, contentLength } from './platforms';
+import { advertisingLength, brandFor, capabilitiesByPlatform, contentLength } from './platforms';
 import { darkThemeActive } from './theme';
 
 // brandFor() translates its copy, which needs a TranslocoService with en-GB loaded.
@@ -74,6 +74,16 @@ describe('brandFor in dark mode', () => {
 
     expect(brandFor('X').color).toBe('#e7e9ea');
     expect(brandFor('DiscordWH').color).toBe('#5865F2');
+  });
+});
+
+describe('advertisingLength', () => {
+  it('counts the line as the platform shows it, with its separator', () => {
+    expect(advertisingLength('BlueSky')).toBe('\n\nSent using PostyFox'.length);
+    expect(advertisingLength('DiscordWH')).toBe(
+      '\n\nSent using [PostyFox](https://postyfox.com)'.length,
+    );
+    expect(advertisingLength('Tumblr')).toBe('\n\nSent using PostyFox https://postyfox.com'.length);
   });
 });
 
