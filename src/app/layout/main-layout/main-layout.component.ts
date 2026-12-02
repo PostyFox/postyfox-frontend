@@ -88,6 +88,7 @@ export class MainLayoutComponent {
     { label: 'nav.templates', icon: 'bi-file-earmark-text', link: '/templates' },
     { label: 'nav.tagPresets', icon: 'bi-tags', link: '/tag-presets' },
     { label: 'nav.textTemplates', icon: 'bi-braces', link: '/text-templates' },
+    { label: 'nav.sequences', icon: 'bi-collection-play', link: '/sequences' },
     { label: 'nav.triggers', icon: 'bi-lightning-charge', link: '/triggers' },
     { label: 'nav.apiKeys', icon: 'bi-key', link: '/keys' },
     { label: 'nav.access', icon: 'bi-people', link: '/access' },

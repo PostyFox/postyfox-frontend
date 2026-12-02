@@ -16,6 +16,7 @@ import { ConnectorsService } from '../../core/services/connectors.service';
 import { MediaService } from '../../core/services/media.service';
 import { PostsService } from '../../core/services/posts.service';
 import { ServicesService } from '../../core/services/services.service';
+import { SequencesService } from '../../core/services/sequences.service';
 import { TagPresetsService } from '../../core/services/tag-presets.service';
 import { TemplatesService } from '../../core/services/templates.service';
 import { TextTemplatesService } from '../../core/services/text-templates.service';
@@ -140,6 +141,7 @@ describe('ComposeComponent — default media selection', () => {
             list: vi.fn().mockName('TemplatesService.list').mockReturnValue(of([])),
           },
         },
+        { provide: SequencesService, useValue: { list: () => of([]) } },
         {
           provide: TagPresetsService,
           useValue: {
@@ -452,6 +454,7 @@ describe('ComposeComponent — client-side upload size cap', () => {
             list: vi.fn().mockName('TemplatesService.list').mockReturnValue(of([])),
           },
         },
+        { provide: SequencesService, useValue: { list: () => of([]) } },
         {
           provide: TagPresetsService,
           useValue: {
@@ -651,6 +654,7 @@ describe('ComposeComponent — media-required platforms (Instagram)', () => {
             list: vi.fn().mockName('TemplatesService.list').mockReturnValue(of([])),
           },
         },
+        { provide: SequencesService, useValue: { list: () => of([]) } },
         {
           provide: TagPresetsService,
           useValue: {
@@ -888,6 +892,7 @@ describe('ComposeComponent — text-only posts (FurAffinity journals)', () => {
             list: vi.fn().mockName('TemplatesService.list').mockReturnValue(of([])),
           },
         },
+        { provide: SequencesService, useValue: { list: () => of([]) } },
         {
           provide: TagPresetsService,
           useValue: {
@@ -1056,6 +1061,7 @@ describe('ComposeComponent — Artconomy', () => {
             list: vi.fn().mockName('TemplatesService.list').mockReturnValue(of([])),
           },
         },
+        { provide: SequencesService, useValue: { list: () => of([]) } },
         {
           provide: TagPresetsService,
           useValue: {
@@ -1215,6 +1221,7 @@ describe('ComposeComponent — DeviantArt', () => {
           },
         },
         { provide: TemplatesService, useValue: { list: vi.fn().mockReturnValue(of([])) } },
+        { provide: SequencesService, useValue: { list: () => of([]) } },
         { provide: TagPresetsService, useValue: { list: vi.fn().mockReturnValue(of([])) } },
         { provide: TextTemplatesService, useValue: { list: vi.fn().mockReturnValue(of([])) } },
         {
@@ -1393,6 +1400,7 @@ describe('ComposeComponent — text template picker', () => {
           },
         },
         { provide: TemplatesService, useValue: { list: vi.fn().mockReturnValue(of([])) } },
+        { provide: SequencesService, useValue: { list: () => of([]) } },
         { provide: TagPresetsService, useValue: tagPresetsService },
         {
           provide: TextTemplatesService,

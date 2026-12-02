@@ -350,8 +350,12 @@
                       <button
                         type="button"
                         class="btn btn-sm btn-outline-secondary"
-                        [title]="tr('posts.reusePost')"
-                        [disabled]="isBusy(p.postId)"
+                        [title]="
+                          mediaPurged().has(p.postId)
+                            ? tr('posts.mediaPurged')
+                            : tr('posts.reusePost')
+                        "
+                        [disabled]="isBusy(p.postId) || mediaPurged().has(p.postId)"
                         (click)="recreate(p)"
                       >
                         <i class="bi bi-arrow-repeat me-1"></i>{{ tr('posts.postAgain') }}

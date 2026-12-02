@@ -1,0 +1,187 @@
+<ng-container *transloco="let tr">
+  @let s = step();
+  @let id = idPrefix();
+  <div class="row g-3">
+    <div class="col-sm-6">
+      <label class="form-label" [for]="id + 'Action'">{{ tr('sequences.action') }}</label>
+      <select
+        class="form-select"
+        [id]="id + 'Action'"
+        [ngModel]="s.action"
+        (ngModelChange)="patch({ action: $event })"
+      >
+        <option [ngValue]="actions.Post">{{ tr('sequences.newPost') }}</option>
+        <option [ngValue]="actions.Repost">{{ tr('sequences.repostOriginal') }}</option>
+      </select>
+    </div>
+    <div class="col-sm-6">
+      <label class="form-label" [for]="id + 'Delay'">{{ tr('sequences.delay') }}</label>
+      <div class="input-group">
+        <input
+          type="number"
+          min="0"
+          max="8760"
+          class="form-control"
+          [id]="id + 'Delay'"
+          [ngModel]="s.delayHours"
+          (ngModelChange)="patch({ delayHours: $event })"
+        />
+        <span class="input-group-text">{{ tr('sequences.hours') }}</span>
+      </div>
+    </div>
+
+    @if (s.action === actions.Post) {
+      <div class="col-12">
+        <label class="form-label" [for]="id + 'Title'">{{ tr('sequences.titleOptional') }}</label>
+        <input
+          class="form-control"
+          [id]="id + 'Title'"
+          [ngModel]="s.title"
+          (ngModelChange)="patch({ title: $event || null })"
+        />
+      </div>
+      <div class="col-12">
+        <div class="form-label">{{ tr('sequences.text') }}</div>
+        @for (body of s.bodies; track $index; let i = $index) {
+          <div class="mb-2">
+            <div class="input-group">
+              <textarea
+                class="form-control"
+                rows="3"
+                [attr.aria-label]="tr('sequences.text')"
+                [ngModel]="body"
+                (ngModelChange)="setBody(i, $event)"
+              ></textarea>
+              @if (s.bodies.length > 1) {
+                <button
+                  type="button"
+                  class="btn btn-outline-danger"
+                  [title]="tr('sequences.remove')"
+                  (click)="removeBody(i)"
+                >
+                  <i class="bi bi-x-lg"></i>
+                </button>
+              }
+            </div>
+            <div class="d-flex flex-wrap gap-1 mt-1">
+              @for (tag of linkTags(); track tag) {
+                <button
+                  type="button"
+                  class="btn btn-sm btn-outline-secondary py-0"
+                  (click)="insertTag(i, tag)"
+                >
+                  {{ tag }}
+                </button>
+              }
+            </div>
+          </div>
+        }
+        <button type="button" class="btn btn-sm btn-outline-secondary" (click)="addBody()">
+          <i class="bi bi-plus-lg me-1"></i>{{ tr('sequences.addVariation') }}
+        </button>
+        <div class="form-text">{{ tr('sequences.textHelp') }}</div>
+        @if (restricted(); as tags) {
+          <div class="form-text text-warning-emphasis">
+            <i class="bi bi-exclamation-triangle me-1"></i
+            >{{ tr('sequences.restrictedLink', { tags }) }}
+          </div>
+        }
+      </div>
+      <div class="col-12">
+        <label class="form-label" [for]="id + 'Tags'">{{ tr('sequences.tags') }}</label>
+        <input
+          class="form-control"
+          [id]="id + 'Tags'"
+          [ngModel]="tagsText()"
+          [ngModelOptions]="{ updateOn: 'blur' }"
+          (ngModelChange)="setTags($event)"
+        />
+        <div class="form-text">{{ tr('sequences.tagsHelp') }}</div>
+      </div>
+      <div class="col-12">
+        <div class="form-label">{{ tr('sequences.targets') }}</div>
+        @for (o of options(); track o.id) {
+          <div class="form-check">
+            <input
+              type="checkbox"
+              class="form-check-input"
+              [id]="id + o.id"
+              [checked]="s.targets.includes(o.id)"
+              (change)="toggleTarget(o.id)"
+            />
+            <label class="form-check-label" [for]="id + o.id">{{ o.label }}</label>
+          </div>
+        }
+        <div class="form-text">{{ tr('sequences.targetsHelp') }}</div>
+      </div>
+      <div class="col-12">
+        <div class="form-check">
+          <input
+            type="checkbox"
+            class="form-check-input"
+            [id]="id + 'Media'"
+            [ngModel]="s.includeParentMedia"
+            (ngModelChange)="patch({ includeParentMedia: $event })"
+          />
+          <label class="form-check-label" [for]="id + 'Media'">{{
+            tr('sequences.includeMedia')
+          }}</label>
+        </div>
+      </div>
+    } @else {
+      <div class="col-12 form-text">{{ tr('sequences.repostHelp') }}</div>
+    }
+
+    <div class="col-12">
+      <div class="form-check">
+        <input
+          type="checkbox"
+          class="form-check-input"
+          [id]="id + 'Repeat'"
+          [ngModel]="s.repeatHours !== null"
+          (ngModelChange)="setRepeat($event)"
+        />
+        <label class="form-check-label" [for]="id + 'Repeat'">{{ tr('sequences.repeat') }}</label>
+      </div>
+    </div>
+    @if (s.repeatHours !== null) {
+      <div class="col-sm-4">
+        <label class="form-label" [for]="id + 'Every'">{{ tr('sequences.every') }}</label>
+        <div class="input-group">
+          <input
+            type="number"
+            min="1"
+            max="8760"
+            class="form-control"
+            [id]="id + 'Every'"
+            [ngModel]="s.repeatHours"
+            (ngModelChange)="patch({ repeatHours: $event ?? 0 })"
+          />
+          <span class="input-group-text">{{ tr('sequences.hours') }}</span>
+        </div>
+      </div>
+      <div class="col-sm-4">
+        <label class="form-label" [for]="id + 'Runs'">{{ tr('sequences.maxRuns') }}</label>
+        <input
+          type="number"
+          min="1"
+          step="1"
+          class="form-control"
+          [id]="id + 'Runs'"
+          [ngModel]="s.maxRuns"
+          (ngModelChange)="patch({ maxRuns: $event })"
+        />
+      </div>
+      <div class="col-sm-4">
+        <label class="form-label" [for]="id + 'End'">{{ tr('sequences.endAt') }}</label>
+        <input
+          type="datetime-local"
+          class="form-control"
+          [id]="id + 'End'"
+          [ngModel]="endAtLocal()"
+          (ngModelChange)="setEndAt($event)"
+        />
+      </div>
+    }
+  </div>
+</ng-container>

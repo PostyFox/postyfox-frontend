@@ -760,6 +760,26 @@
           </div>
         </div>
 
+        @if (sequenceList().length) {
+          <div class="card">
+            <div class="card-body">
+              <h5 class="card-title mb-3">{{ tr('compose.sequence') }}</h5>
+              <label class="form-label" for="sequence">{{ tr('compose.sequenceOptional') }}</label>
+              <select
+                id="sequence"
+                class="form-select"
+                [ngModel]="sequenceId()"
+                (ngModelChange)="sequenceId.set($event)"
+              >
+                <option value="">{{ tr('compose.none') }}</option>
+                @for (s of sequenceList(); track s.id) {
+                  <option [value]="s.id">{{ s.name }}</option>
+                }
+              </select>
+            </div>
+          </div>
+        }
+
         <!-- Template + variables -->
         <div class="card">
           <div class="card-body">

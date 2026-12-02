@@ -44,6 +44,11 @@
           <div class="text-end">
             <div class="text-muted-2 small">{{ tr('postStatus.postId') }}</div>
             <code>{{ s.postId }}</code>
+            @if (s.parentPostId) {
+              <div class="small">
+                <a [routerLink]="['/posts', s.parentPostId]">{{ tr('postStatus.parentPost') }}</a>
+              </div>
+            }
           </div>
         </div>
       </div>
@@ -169,6 +174,123 @@
               </tbody>
             </table>
           </div>
+        </div>
+      </div>
+
+      <div class="card mt-4">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <h5 class="card-title mb-0">{{ tr('postStatus.followUps') }}</h5>
+            @if (canAddFollowUp() && !adding()) {
+              <button type="button" class="btn btn-sm btn-primary" (click)="openFollowUp()">
+                <i class="bi bi-plus-lg me-1"></i>{{ tr('postStatus.addFollowUp') }}
+              </button>
+            }
+          </div>
+
+          @for (f of s.followUps ?? []; track f.id) {
+            <div class="d-flex flex-wrap align-items-center gap-2 py-2 border-bottom">
+              <i
+                class="bi"
+                [class]="
+                  f.step.action === stepAction.Repost ? 'bi-arrow-repeat' : 'bi-chat-left-text'
+                "
+              ></i>
+              <div class="flex-grow-1">
+                <div class="text-truncate" style="max-width: 32rem">
+                  {{
+                    f.step.action === stepAction.Repost
+                      ? tr('sequences.repostOriginal')
+                      : f.step.title || f.step.bodies?.[0]
+                  }}
+                </div>
+                <div class="text-muted-2 small">
+                  @if (f.step.repeatHours !== null) {
+                    {{ tr('postStatus.everyHours', { hours: f.step.repeatHours }) }} ·
+                  }
+                  {{ tr('postStatus.runs', { count: f.runCount }) }} ·
+                  @switch (f.status) {
+                    @case (followUpStatus.Active) {
+                      @if (f.nextRunAt) {
+                        {{ tr('postStatus.nextRun', { time: (f.nextRunAt | date: 'medium') }) }}
+                      } @else {
+                        {{ tr('postStatus.waitingDelivery') }}
+                      }
+                    }
+                    @case (followUpStatus.Done) {
+                      {{ tr('postStatus.done') }}
+                    }
+                    @case (followUpStatus.Failed) {
+                      {{ tr('postStatus.failed') }}
+                    }
+                    @case (followUpStatus.Cancelled) {
+                      {{ tr('postStatus.cancelled') }}
+                    }
+                  }
+                  @if (f.lastPostId) {
+                    ·
+                    <a [routerLink]="['/posts', f.lastPostId]">{{ tr('postStatus.latestPost') }}</a>
+                  }
+                </div>
+                @if (f.error) {
+                  <div class="text-danger small">{{ f.error }}</div>
+                }
+              </div>
+              @if (f.status === followUpStatus.Active) {
+                <button
+                  type="button"
+                  class="btn btn-sm btn-outline-danger"
+                  (click)="stopFollowUp(f)"
+                >
+                  {{ tr('postStatus.stop') }}
+                </button>
+              }
+            </div>
+          } @empty {
+            <p class="text-muted-2 small mb-0">{{ tr('postStatus.noFollowUps') }}</p>
+          }
+
+          @if (adding(); as step) {
+            <div class="mt-3">
+              @if (sequenceList().length) {
+                <label class="form-label" for="followUpSequence">{{
+                  tr('postStatus.useSequence')
+                }}</label>
+                <select
+                  id="followUpSequence"
+                  class="form-select mb-3"
+                  [ngModel]="sequenceId()"
+                  (ngModelChange)="sequenceId.set($event)"
+                >
+                  <option value="">{{ tr('postStatus.singleFollowUp') }}</option>
+                  @for (q of sequenceList(); track q.id) {
+                    <option [value]="q.id">{{ q.name }}</option>
+                  }
+                </select>
+              }
+              @if (!sequenceId()) {
+                <app-sequence-step-editor
+                  [step]="step"
+                  (stepChange)="adding.set($event)"
+                  [options]="targetOptions()"
+                  [parentTargets]="s.targets"
+                />
+              }
+              <div class="d-flex gap-2 mt-3">
+                <button
+                  type="button"
+                  class="btn btn-primary"
+                  [disabled]="!canSaveFollowUp()"
+                  (click)="saveFollowUp()"
+                >
+                  {{ tr('postStatus.addFollowUp') }}
+                </button>
+                <button type="button" class="btn btn-outline-secondary" (click)="adding.set(null)">
+                  {{ tr('postStatus.cancel') }}
+                </button>
+              </div>
+            </div>
+          }
         </div>
       </div>
     }

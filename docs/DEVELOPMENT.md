@@ -66,7 +66,7 @@ src/app/
   layout/          Materio shell (sidebar, navbar, user menu)
   shared/          reusable UI (page header, empty state, status badge, dialogs)
   features/        dashboard, compose, posts + post-status, connectors, templates, text-templates,
-                   tag-presets, triggers, api-keys, access (account delegation), settings, admin,
+                   tag-presets, sequences, triggers, api-keys, access (account delegation), settings, admin,
                    terms (acceptance) + tos (public view), privacy-policy
 src/styles/        Materio-inspired Bootstrap theme (variables + layout)
 public/i18n/       translation files

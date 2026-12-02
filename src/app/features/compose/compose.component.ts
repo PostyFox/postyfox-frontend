@@ -19,6 +19,7 @@ import {
   MediaRef,
   PostContent,
   ServiceDefinition,
+  Sequence,
   TagPreset,
   Template,
   TextTemplate,
@@ -39,6 +40,7 @@ import { ConnectorsService } from '../../core/services/connectors.service';
 import { MediaService } from '../../core/services/media.service';
 import { PostsService } from '../../core/services/posts.service';
 import { ServicesService } from '../../core/services/services.service';
+import { SequencesService } from '../../core/services/sequences.service';
 import { TagPresetsService } from '../../core/services/tag-presets.service';
 import { TemplatesService } from '../../core/services/templates.service';
 import { TextTemplatesService } from '../../core/services/text-templates.service';
@@ -177,6 +179,7 @@ export class ComposeComponent {
   private connectors = inject(ConnectorsService);
   private templates = inject(TemplatesService);
   private tagPresets = inject(TagPresetsService);
+  private sequences = inject(SequencesService);
   private textTemplates = inject(TextTemplatesService);
   private services = inject(ServicesService);
   private posts = inject(PostsService);
@@ -189,6 +192,9 @@ export class ComposeComponent {
   readonly templateList = signal<Template[]>([]);
   readonly tagPresetList = signal<TagPreset[]>([]);
   /** Available {{tt:name}} tokens: just for the compose hint; resolution happens server-side. */
+  readonly sequenceList = signal<Sequence[]>([]);
+  /** The sequence (issue #36) to attach as follow-ups, or '' for none. */
+  readonly sequenceId = signal('');
   readonly textTemplateList = signal<TextTemplate[]>([]);
   /** Filter text for the text-template picker; matches name or default value. */
   readonly textTemplateFilter = signal('');
@@ -784,14 +790,24 @@ export class ComposeComponent {
       templates: this.templates.list(),
       tagPresets: this.tagPresets.list(),
       textTemplates: this.textTemplates.list(),
+      sequences: this.sequences.list(),
       catalogue: this.services.list(),
     }).subscribe({
-      next: ({ connectors, destinations, templates, tagPresets, textTemplates, catalogue }) => {
+      next: ({
+        connectors,
+        destinations,
+        templates,
+        tagPresets,
+        textTemplates,
+        sequences,
+        catalogue,
+      }) => {
         this.connectorList.set(connectors);
         this.destinationList.set(destinations);
         this.templateList.set(templates);
         this.tagPresetList.set(tagPresets);
         this.textTemplateList.set(textTemplates);
+        this.sequenceList.set(sequences);
         this.catalogue.set(catalogue);
         this.loading.set(false);
         if (prefill) this.applyPrefill(prefill);
@@ -930,6 +946,8 @@ export class ComposeComponent {
     this.description.set(content.description ?? '');
     this.tags.set(content.tags.join(', '));
     this.templateId.set(content.templateId ?? '');
+    const sequenceId = content.sequenceId;
+    this.sequenceId.set(this.sequenceList().some((s) => s.id === sequenceId) ? sequenceId! : '');
     this.variables.set(Object.entries(content.variables).map(([key, value]) => ({ key, value })));
     // Keep the platform choices only for targets that are still ticked; a connector/destination that
     // has since been removed or disabled would otherwise leave orphaned options on the request.
@@ -1359,6 +1377,7 @@ export class ComposeComponent {
       templateId: this.templateId() || null,
       variables,
       postAt,
+      sequenceId: this.sequenceId() || null,
       targetOptions: Object.keys(targetOptions).length ? targetOptions : null,
       targetIncludeTags: Object.keys(targetIncludeTags).length ? targetIncludeTags : null,
       targetRating: Object.keys(targetRating).length ? targetRating : null,

@@ -67,6 +67,12 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'sequences',
+        title: 'nav.sequences',
+        loadComponent: () =>
+          import('./features/sequences/sequences.component').then((m) => m.SequencesComponent),
+      },
+      {
         path: 'compose',
         title: 'nav.compose',
         loadComponent: () =>
