@@ -235,6 +235,11 @@ export interface Capabilities {
   supportsRepost: boolean;
   /** True when the platform can delete an already-delivered post. */
   supportsDelete: boolean;
+  /**
+   * Connectors whose platforms share a network (every Fediverse platform shares one) can repost each
+   * other's posts from another account. Null or absent when only the posting account can repost.
+   */
+  repostNetwork?: string | null;
 }
 
 export interface ServiceDefinition extends Capabilities {
@@ -646,6 +651,11 @@ export interface PostFollowUp {
 export interface AutomationRequest {
   action: AutomationAction;
   delayHours: number;
+  /**
+   * Repost from this other connector of the user's, on the target's {@link Capabilities.repostNetwork},
+   * instead of the target's own. Repost only.
+   */
+  byConnectorId?: string | null;
 }
 
 /** A requested automation rule and its current state. */
@@ -658,6 +668,8 @@ export interface PostTargetAutomation {
   status: AutomationStatus;
   error: string | null;
   executedAt: string | null;
+  /** The connector reposting from another account, or null for the target's own. */
+  byConnectorId?: string | null;
 }
 
 export interface CreatePostResponse {
@@ -690,6 +702,7 @@ export interface PostStatus {
   /** The post this one follows up (issue #36), if any. */
   parentPostId?: string | null;
   followUps?: PostFollowUp[] | null;
+  title?: string | null;
 }
 
 /** Authored content of a post (`GET /api/posts/{id}/content`), used to re-seed the compose form. */

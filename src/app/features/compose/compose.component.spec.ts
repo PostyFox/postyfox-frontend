@@ -5,6 +5,7 @@ import { Router, provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
 
 import {
+  AutomationAction,
   MediaRef,
   PostContent,
   TagPreset,
@@ -1602,5 +1603,180 @@ describe('ComposeComponent — text template picker', () => {
       const el: HTMLElement = fixture.nativeElement;
       expect(el.querySelector('#newPresetName')).not.toBeNull();
     });
+  });
+});
+
+describe('ComposeComponent — reposts from other accounts', () => {
+  const connector = (id: string, platform: string, displayName: string): UserConnector => ({
+    id,
+    serviceDefinitionId: platform,
+    platform,
+    displayName,
+    configJson: '{}',
+    enabled: true,
+    defaultIncludeTags: true,
+    defaultRating: null,
+    credentialSource: null,
+  });
+  const definition = (platform: string, repostNetwork: string | null): ServiceDefinition => ({
+    id: platform,
+    name: platform,
+    enabled: true,
+    configSchema: '{}',
+    secureConfigSchema: null,
+    postOptionsSchema: null,
+    platform,
+    supportsTitle: false,
+    supportsMedia: true,
+    supportsThreads: false,
+    maxContentLength: 500,
+    supportsOAuth: true,
+    supportsCookiePairing: false,
+    supportsRating: false,
+    requiresRating: false,
+    supportsTags: false,
+    requiresTags: false,
+    minTags: 0,
+    requiresMedia: false,
+    supportsTextOnly: false,
+    warning: null,
+    supportsMultipleTargets: false,
+    supportsContentWarning: false,
+    supportsRepost: true,
+    supportsDelete: true,
+    repostNetwork,
+  });
+  const mastodon = connector('conn-m', 'Mastodon', 'Main');
+  const akkoma = connector('conn-a', 'Akkoma', 'Alt');
+  const bluesky = connector('conn-b', 'BlueSky', 'Sky');
+
+  function configure(prefill?: PostContent): ComponentFixture<ComposeComponent> {
+    const router = {
+      getCurrentNavigation: vi.fn().mockName('Router.getCurrentNavigation'),
+      navigate: vi.fn().mockName('Router.navigate'),
+    };
+    router.getCurrentNavigation.mockReturnValue(
+      prefill
+        ? ({ extras: { state: { prefill } } } as unknown as ReturnType<
+            Router['getCurrentNavigation']
+          >)
+        : null,
+    );
+    TestBed.configureTestingModule({
+      imports: [ComposeComponent, translocoTesting()],
+      providers: [
+        {
+          provide: ConnectorsService,
+          useValue: {
+            list: () => of([mastodon, akkoma, bluesky]),
+            listAllDestinations: () => of([]),
+            checkMedia: () => of([]),
+          },
+        },
+        { provide: TemplatesService, useValue: { list: () => of([]) } },
+        { provide: SequencesService, useValue: { list: () => of([]) } },
+        { provide: ProfileService, useValue: { getSettings: () => of(profileSettings) } },
+        { provide: TagPresetsService, useValue: { list: () => of([]) } },
+        { provide: TextTemplatesService, useValue: { list: () => of([]) } },
+        {
+          provide: ServicesService,
+          useValue: {
+            list: () =>
+              of([
+                definition('Mastodon', 'fediverse'),
+                definition('Akkoma', 'fediverse'),
+                definition('BlueSky', 'atproto'),
+              ]),
+          },
+        },
+        { provide: PostsService, useValue: { create: vi.fn(), list: vi.fn() } },
+        {
+          provide: MediaService,
+          useValue: { upload: vi.fn(), getLimits: () => of({ maxUploadSizeBytes: null }) },
+        },
+        { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } },
+        { provide: Router, useValue: router },
+      ],
+    });
+    const fixture = TestBed.createComponent(ComposeComponent);
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  function rowFor(fixture: ComponentFixture<ComposeComponent>, connectorId: string) {
+    return fixture.componentInstance
+      .automationByTarget()
+      .find((r) => r.target.connectorId === connectorId)!;
+  }
+
+  it('offers only the other accounts on the same network', () => {
+    const fixture = configure();
+    fixture.componentInstance.toggleTarget(mastodon.id);
+    fixture.detectChanges();
+
+    expect(rowFor(fixture, mastodon.id).reposters.map((r) => r.connector.id)).toEqual([akkoma.id]);
+    expect(fixture.nativeElement.textContent).toContain('Also repost from your other accounts');
+  });
+
+  it('sends each chosen account as a repost rule with its delay in hours', () => {
+    const fixture = configure();
+    const c = fixture.componentInstance;
+    c.toggleTarget(mastodon.id);
+    c.setAutomationAction(mastodon.id, AutomationAction.Delete);
+    c.setReposter(mastodon.id, akkoma.id, true);
+    c.setReposterDelay(mastodon.id, akkoma.id, 15);
+
+    expect(c['buildBody']().targetAutomations).toEqual({
+      [mastodon.id]: [
+        { action: AutomationAction.Delete, delayHours: 6 },
+        { action: AutomationAction.Repost, delayHours: 0.25, byConnectorId: akkoma.id },
+      ],
+    });
+  });
+
+  it('blocks a repost delay that is not positive', () => {
+    const fixture = configure();
+    const c = fixture.componentInstance;
+    c.toggleTarget(mastodon.id);
+    c.setReposter(mastodon.id, akkoma.id, true);
+    c.setReposterDelay(mastodon.id, akkoma.id, 0);
+
+    expect(c.automationDelayIssues()).toEqual(['Main']);
+  });
+
+  it('drops an account once unticked', () => {
+    const fixture = configure();
+    const c = fixture.componentInstance;
+    c.toggleTarget(mastodon.id);
+    c.setReposter(mastodon.id, akkoma.id, true);
+    c.setReposter(mastodon.id, akkoma.id, false);
+
+    expect(c['buildBody']().targetAutomations).toBeNull();
+  });
+
+  it('restores reposts from other accounts when a draft is loaded', () => {
+    const fixture = configure({
+      title: null,
+      description: null,
+      htmlDescription: null,
+      tags: [],
+      media: [],
+      templateId: null,
+      variables: {},
+      connectorIds: [mastodon.id],
+      postAt: null,
+      targetOptions: {},
+      targetIncludeTags: {},
+      targetRating: {},
+      targetAutomations: {
+        [mastodon.id]: [
+          { action: AutomationAction.Repost, delayHours: 0.5, byConnectorId: akkoma.id },
+        ],
+      },
+    });
+
+    const row = rowFor(fixture, mastodon.id);
+    expect(row.rule).toBeNull();
+    expect(row.reposters).toEqual([{ connector: akkoma, minutes: 30 }]);
   });
 });

@@ -2,6 +2,8 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import {
+  AutomationAction,
+  AutomationStatus,
   FollowUpStatus,
   PostRootStatus,
   PostStatus,
@@ -92,5 +94,99 @@ describe('PostStatusComponent follow-ups', () => {
     fixture.componentRef.setInput('id', 'p2');
     vi.advanceTimersByTime(1);
     expect(posts.getStatus).toHaveBeenLastCalledWith('p2');
+  });
+});
+
+describe('PostStatusComponent title and reposts', () => {
+  function statusOf(rootStatus: PostRootStatus): PostStatus {
+    return {
+      postId: 'p1',
+      rootStatus,
+      title: 'Old',
+      followUps: [],
+      targets: [
+        {
+          targetId: 't1',
+          platform: 'Mastodon',
+          status: 0,
+          attempts: 1,
+          automations: [
+            {
+              id: 'a1',
+              action: AutomationAction.Repost,
+              delayHours: 0.25,
+              dueAt: '2026-12-06T10:15:00Z',
+              status: AutomationStatus.Pending,
+              error: null,
+              executedAt: null,
+              byConnectorId: 'conn-a',
+            },
+          ],
+        },
+      ],
+    } as unknown as PostStatus;
+  }
+  let posts: { getStatus: ReturnType<typeof vi.fn>; rename: ReturnType<typeof vi.fn> };
+
+  async function create(rootStatus: PostRootStatus) {
+    vi.useFakeTimers();
+    posts = {
+      getStatus: vi.fn(() => of(statusOf(rootStatus))),
+      rename: vi.fn(() => of(undefined)),
+    };
+    await TestBed.configureTestingModule({
+      imports: [PostStatusComponent, translocoTesting()],
+      providers: [
+        provideRouter([]),
+        { provide: PostsService, useValue: posts },
+        { provide: SequencesService, useValue: { list: () => of([]) } },
+        {
+          provide: ConnectorsService,
+          useValue: {
+            list: () => of([{ id: 'conn-a', displayName: 'Alt account' }]),
+            listAllDestinations: () => of([]),
+          },
+        },
+        { provide: ServicesService, useValue: { list: () => of([]) } },
+      ],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(PostStatusComponent);
+    fixture.componentRef.setInput('id', 'p1');
+    fixture.detectChanges();
+    vi.advanceTimersByTime(1);
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  afterEach(() => vi.useRealTimers());
+
+  it('renames a finished post and says posted content is unchanged', async () => {
+    const fixture = await create(PostRootStatus.Delivered);
+    const el: HTMLElement = fixture.nativeElement;
+    el.querySelector<HTMLButtonElement>('button[aria-label="Edit title"]')!.click();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Anything already posted stays as it is.');
+
+    fixture.componentInstance.editingTitle.set('  What it was about ');
+    fixture.componentInstance.saveTitle();
+    fixture.detectChanges();
+
+    expect(posts.rename).toHaveBeenCalledWith('p1', 'What it was about');
+    expect(fixture.componentInstance.status()?.title).toBe('What it was about');
+    expect(fixture.componentInstance.editingTitle()).toBeNull();
+  });
+
+  it('offers no title edit while the post is still going out', async () => {
+    const fixture = await create(PostRootStatus.Delivering);
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.textContent).toContain('Old');
+    expect(el.querySelector('button[aria-label="Edit title"]')).toBeNull();
+  });
+
+  it('names the account a repost comes from, with its delay in minutes', async () => {
+    const fixture = await create(PostRootStatus.Delivered);
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('by Alt account');
+    expect(text).toContain('in 15 min');
   });
 });
