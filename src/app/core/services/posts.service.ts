@@ -71,6 +71,11 @@ export class PostsService {
    * Cancels a not-yet-executed automation rule (issue #323). 409 if it already ran or was already
    * cancelled.
    */
+  /** Renames a finished post. Only PostyFox's record changes, not what was posted. */
+  rename(id: string, title: string): Observable<void> {
+    return this.http.put<void>(`${this.base}/${id}/title`, { title });
+  }
+
   cancelAutomation(postId: string, automationId: string): Observable<void> {
     return this.http.delete<void>(`${this.base}/${postId}/automations/${automationId}`);
   }

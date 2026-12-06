@@ -278,6 +278,11 @@ export class ComposeComponent {
    * per target in this form. Absent/null means "no automation for this target".
    */
   readonly targetAutomation = signal<Record<string, AutomationRequest | null>>({});
+  /**
+   * Other accounts that repost a target, keyed by selection id, then by the reposting connector's id,
+   * with each one's delay in minutes.
+   */
+  readonly targetReposters = signal<Record<string, Record<string, number>>>({});
   readonly automationAction = AutomationAction;
   readonly framingMode = MediaFramingMode;
   readonly openRange = OPEN_RANGE;
@@ -435,23 +440,59 @@ export class ComposeComponent {
     });
   }
 
+  setReposter(selectionId: string, connectorId: string, on: boolean): void {
+    this.targetReposters.update((all) => {
+      const chosen = { ...all[selectionId] };
+      if (on) chosen[connectorId] = 5;
+      else delete chosen[connectorId];
+      return { ...all, [selectionId]: chosen };
+    });
+  }
+
+  setReposterDelay(selectionId: string, connectorId: string, minutes: number): void {
+    this.targetReposters.update((all) => ({
+      ...all,
+      [selectionId]: { ...all[selectionId], [connectorId]: minutes },
+    }));
+  }
+
   /** One row per selected target whose platform supports at least one automation action. */
   readonly automationByTarget = computed(() => {
     const caps = this.capsByPlatform();
+    const reposters = this.targetReposters();
     return this.selectedConnectors()
       .filter((t) => caps[t.platform]?.supportsRepost || caps[t.platform]?.supportsDelete)
-      .map((target) => ({
-        target,
-        canRepost: caps[target.platform]?.supportsRepost ?? false,
-        canDelete: caps[target.platform]?.supportsDelete ?? false,
-        rule: this.automationFor(target),
-      }));
+      .map((target) => {
+        const network = caps[target.platform]?.repostNetwork;
+        const chosen = reposters[target.selectionId] ?? {};
+        return {
+          target,
+          canRepost: caps[target.platform]?.supportsRepost ?? false,
+          canDelete: caps[target.platform]?.supportsDelete ?? false,
+          rule: this.automationFor(target),
+          // The user's other accounts on the same network, each with its delay if chosen.
+          reposters: network
+            ? this.enabledConnectors()
+                .filter(
+                  (c) =>
+                    c.id !== target.connectorId &&
+                    caps[c.platform]?.supportsRepost &&
+                    caps[c.platform]?.repostNetwork === network,
+                )
+                .map((connector) => ({ connector, minutes: chosen[connector.id] ?? null }))
+            : [],
+        };
+      });
   });
 
   /** Selected targets with an automation chosen but no positive delay set. */
   readonly automationDelayIssues = computed(() =>
     this.automationByTarget()
-      .filter((row) => row.rule != null && !(row.rule!.delayHours > 0))
+      .filter(
+        (row) =>
+          (row.rule != null && !(row.rule!.delayHours > 0)) ||
+          row.reposters.some((r) => r.minutes != null && !(r.minutes > 0)),
+      )
       .map((row) => row.target.displayName),
   );
 
@@ -1006,13 +1047,29 @@ export class ComposeComponent {
         Object.entries(content.targetRating ?? {}).filter(([id]) => available.has(id)),
       ),
     );
-    // The compose form offers one automation rule per target; a post created some other way (or in
-    // an earlier release) with several is re-seeded with just its first rule.
+    // The compose form offers one automation rule per target plus reposts from other accounts; a
+    // post created some other way (or in an earlier release) with several is re-seeded with just its
+    // first rule.
+    const automations = Object.entries(content.targetAutomations ?? {}).filter(([id]) =>
+      available.has(id),
+    );
     this.targetAutomation.set(
       Object.fromEntries(
-        Object.entries(content.targetAutomations ?? {})
-          .filter(([id, rules]) => available.has(id) && rules.length > 0)
-          .map(([id, rules]) => [id, rules[0]]),
+        automations
+          .map(([id, rules]) => [id, rules.find((r) => !r.byConnectorId) ?? null] as const)
+          .filter(([, rule]) => rule !== null),
+      ),
+    );
+    this.targetReposters.set(
+      Object.fromEntries(
+        automations.map(([id, rules]) => [
+          id,
+          Object.fromEntries(
+            rules
+              .filter((r) => r.byConnectorId)
+              .map((r) => [r.byConnectorId!, Math.round(r.delayHours * 60)]),
+          ),
+        ]),
       ),
     );
     this.mediaItems.set(
@@ -1401,7 +1458,16 @@ export class ComposeComponent {
 
     const targetAutomations: Record<string, AutomationRequest[]> = {};
     for (const row of this.automationByTarget()) {
-      if (row.rule != null) targetAutomations[row.target.selectionId] = [row.rule];
+      const rules: AutomationRequest[] = row.rule != null ? [row.rule] : [];
+      for (const r of row.reposters) {
+        if (r.minutes != null)
+          rules.push({
+            action: AutomationAction.Repost,
+            delayHours: r.minutes / 60,
+            byConnectorId: r.connector.id,
+          });
+      }
+      if (rules.length) targetAutomations[row.target.selectionId] = rules;
     }
 
     return {

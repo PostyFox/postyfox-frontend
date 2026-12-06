@@ -77,6 +77,11 @@ export class PostStatusComponent implements OnInit, OnDestroy {
   readonly notFound = signal(false);
   /** Automation ids with a cancel in flight, so their button disables/spins. */
   readonly cancellingAutomation = signal<Set<string>>(new Set());
+  /** The title being edited, or null when not editing. */
+  readonly editingTitle = signal<string | null>(null);
+  readonly savingTitle = signal(false);
+  /** Display names of the user's connectors, for reposts from another account. */
+  readonly connectorNames = signal<Record<string, string>>({});
   readonly automationStatus = AutomationStatus;
 
   readonly followUpStatus = FollowUpStatus;
@@ -99,6 +104,20 @@ export class PostStatusComponent implements OnInit, OnDestroy {
     return !this.savingFollowUp() && (!!this.sequenceId() || (!!step && isStepValid(step)));
   });
 
+  /** Only a finished post: before then the title can still change what gets posted. */
+  readonly canEditTitle = computed(() => {
+    const root = this.status()?.rootStatus;
+    return (
+      root !== undefined &&
+      [
+        PostRootStatus.Delivered,
+        PostRootStatus.PartiallyFailed,
+        PostRootStatus.Failed,
+        PostRootStatus.Cancelled,
+      ].includes(root)
+    );
+  });
+
   readonly rootMeta = computed(() => {
     const s = this.status();
     return s ? ROOT_STATUS_META[s.rootStatus] : null;
@@ -117,6 +136,29 @@ export class PostStatusComponent implements OnInit, OnDestroy {
     return action === AutomationAction.Repost
       ? translate('postStatus.repost')
       : translate('postStatus.delete');
+  }
+
+  /** The delay of a repost from another account, which is set in minutes. */
+  minutes(delayHours: number): number {
+    return Math.round(delayHours * 60);
+  }
+
+  saveTitle(): void {
+    const title = this.editingTitle();
+    if (title === null || this.savingTitle()) return;
+    this.savingTitle.set(true);
+    this.posts.rename(this.postId, title.trim()).subscribe({
+      next: () => {
+        this.status.update((s) => (s ? { ...s, title: title.trim() } : s));
+        this.editingTitle.set(null);
+        this.savingTitle.set(false);
+        this.toast.success(translate('postStatus.titleSaved'));
+      },
+      error: (err) => {
+        this.savingTitle.set(false);
+        this.toast.error(translate('postStatus.couldNotSaveTitle'), err?.error?.error);
+      },
+    });
   }
 
   isCancellingAutomation(id: string): boolean {
@@ -205,6 +247,11 @@ export class PostStatusComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.start();
+    this.connectors.list().subscribe({
+      next: (list) =>
+        this.connectorNames.set(Object.fromEntries(list.map((c) => [c.id, c.displayName]))),
+      error: () => undefined,
+    });
   }
 
   private start(): void {
