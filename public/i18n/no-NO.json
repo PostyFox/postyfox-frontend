@@ -138,6 +138,7 @@
     "description": "Description",
     "overCharacterLimitTightest": "Over the {{ effectiveMaxLength }}-character limit of the tightest selected platform — it may be truncated or rejected.",
     "advertisingLineDropped": "The \"Sent using PostyFox\" line will be left off where it doesn't fit within the character limit.",
+    "postedAsThread": "Over the character limit on {{ targets }}, so it will be posted there as a thread.",
     "insertTextTemplate": "Insert text template",
     "filterTextTemplates": "Filter templates…",
     "noTextTemplateMatches": "No templates match",

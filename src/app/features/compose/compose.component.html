@@ -85,6 +85,12 @@
                   }}
                 </div>
               }
+              @if (threadTargets().length) {
+                <div class="form-text">
+                  <i class="bi bi-chat-square-text me-1"></i
+                  >{{ tr('compose.postedAsThread', { targets: threadTargets().join(', ') }) }}
+                </div>
+              }
               @if (advertisingDropped()) {
                 <div class="form-text">
                   <i class="bi bi-info-circle me-1"></i>{{ tr('compose.advertisingLineDropped') }}
