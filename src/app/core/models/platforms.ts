@@ -198,6 +198,18 @@ const BRANDS: Record<string, PlatformBrand> = {
     blurb: 'platforms.SoFurry.blurb',
     setup: 'platforms.SoFurry.setup',
   },
+  Inkbunny: {
+    label: 'Inkbunny',
+    icon: 'bi-brush',
+    color: '#5c8a2e',
+    darkColor: '#8cc152',
+    blurb: 'platforms.Inkbunny.blurb',
+    setup: 'platforms.Inkbunny.setup',
+    docs: {
+      href: 'https://inkbunny.net/account.php',
+      text: 'platforms.Inkbunny.docs',
+    },
+  },
   DeviantArt: {
     label: 'DeviantArt',
     icon: 'bi-easel-fill',

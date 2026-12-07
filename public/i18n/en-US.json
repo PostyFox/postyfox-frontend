@@ -811,6 +811,11 @@
       "blurb": "Publish image submissions to your SoFurry account.",
       "setup": "Connect with SoFurry to authorize your account. Every post needs a title, a rating and at least one image."
     },
+    "Inkbunny": {
+      "blurb": "Publish image submissions to Inkbunny.",
+      "setup": "Turn on \"Enable API Access\" in your Inkbunny account settings, then enter your username and password. PostyFox uses the password once to start a session and keeps only the session. Every post needs a title, a rating and at least one image.",
+      "docs": "Inkbunny account settings"
+    },
     "DeviantArt": {
       "blurb": "Publish images to your DeviantArt gallery.",
       "setup": "Connect with DeviantArt to authorise your account. Every post needs a rating and one image; with several attached, the default image is used."
