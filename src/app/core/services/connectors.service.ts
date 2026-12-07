@@ -8,6 +8,7 @@ import {
   ConnectorDestination,
   ConnectorDestinationInput,
   ConnectorDestinationSummary,
+  ConnectorLimits,
   ConnectorTarget,
   MediaCheckRequest,
   MediaCheckResultItem,
@@ -41,6 +42,11 @@ export class ConnectorsService {
 
   isAuthenticated(id: string): Observable<AuthState> {
     return this.http.get<AuthState>(`${this.base}/${id}/authenticated`);
+  }
+
+  /** Live limits for one connector, e.g. a Fediverse instance's own character cap. */
+  limits(id: string): Observable<ConnectorLimits> {
+    return this.http.get<ConnectorLimits>(`${this.base}/${id}/limits`);
   }
 
   listTargets(id: string): Observable<ConnectorTarget[]> {

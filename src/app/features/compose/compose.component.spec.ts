@@ -12,6 +12,7 @@ import {
   ServiceDefinition,
   UserConnector,
   MediaFramingMode,
+  ConnectorLimits,
 } from '../../core/models/api.models';
 import { ConnectorsService } from '../../core/services/connectors.service';
 import { MediaService } from '../../core/services/media.service';
@@ -79,7 +80,7 @@ describe('ComposeComponent — default media selection', () => {
   let media: Pick<MockedObject<MediaService>, 'upload' | 'getLimits'>;
   let connectors: Pick<
     MockedObject<ConnectorsService>,
-    'list' | 'listAllDestinations' | 'checkMedia'
+    'list' | 'listAllDestinations' | 'checkMedia' | 'limits'
   >;
   let router: Pick<MockedObject<Router>, 'getCurrentNavigation' | 'navigate'>;
   let uploadedRefs: MediaRef[];
@@ -118,7 +119,9 @@ describe('ComposeComponent — default media selection', () => {
       list: vi.fn().mockName('ConnectorsService.list'),
       listAllDestinations: vi.fn().mockName('ConnectorsService.listAllDestinations'),
       checkMedia: vi.fn().mockName('ConnectorsService.checkMedia'),
+      limits: vi.fn().mockName('ConnectorsService.limits'),
     };
+    connectors.limits.mockReturnValue(throwError(() => new Error('no limits')));
     connectors.list.mockReturnValue(of([mastodonConnector]));
     connectors.listAllDestinations.mockReturnValue(of([]));
     connectors.checkMedia.mockReturnValue(of([]));
@@ -386,6 +389,47 @@ describe('ComposeComponent — default media selection', () => {
 
     compose.includeAdvertisingLine.set(false);
     expect(compose.advertisingDropped()).toBe(false);
+  });
+
+  it('treats an over-long post as a thread, not over the limit, where the author chose one', async () => {
+    const fixture = configure();
+    const compose = fixture.componentInstance;
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const target = compose.selectableTargets()[0];
+    compose.toggleTarget(target.selectionId);
+    compose.description.set('a'.repeat(501));
+    expect(compose.overLimit()).toBe(true);
+    expect(compose.threadTargets()).toEqual([]);
+
+    compose.patchTargetOption(target.selectionId, 'Thread', 'split');
+    fixture.detectChanges();
+    expect(compose.overLimit()).toBe(false);
+    expect(compose.threadTargets()).toEqual([target.displayName]);
+    expect(fixture.nativeElement.textContent).toContain('posted there as a thread');
+
+    compose.description.set('a'.repeat(500));
+    expect(compose.threadTargets()).toEqual([]);
+  });
+
+  it("counts a thread against the instance's live limit", async () => {
+    const fixture = configure();
+    connectors.limits.mockReturnValue(of({ maxContentLength: 1000 } as ConnectorLimits));
+    const compose = fixture.componentInstance;
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const target = compose.selectableTargets()[0];
+    compose.toggleTarget(target.selectionId);
+    compose.patchTargetOption(target.selectionId, 'Thread', 'split');
+    fixture.detectChanges();
+
+    expect(connectors.limits).toHaveBeenCalledExactlyOnceWith(target.connectorId);
+    compose.description.set('a'.repeat(600));
+    expect(compose.effectiveMaxLength()).toBe(1000);
+    expect(compose.threadTargets()).toEqual([]);
+    compose.description.set('a'.repeat(1001));
+    expect(compose.threadTargets()).toEqual([target.displayName]);
+    expect(compose.overLimit()).toBe(false);
   });
 });
 

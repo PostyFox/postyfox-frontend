@@ -1,5 +1,13 @@
 import { HttpErrorResponse, HttpEventType } from '@angular/common/http';
-import { Component, computed, inject, signal, viewChild, type ElementRef } from '@angular/core';
+import {
+  Component,
+  computed,
+  effect,
+  inject,
+  signal,
+  viewChild,
+  type ElementRef,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { TranslocoDirective, translate } from '@jsverse/transloco';
@@ -655,12 +663,9 @@ export class ComposeComponent {
     return issues;
   });
 
-  /** Tightest character limit across selected targets (null → no limit applies). */
+  /** Tightest character limit across selected targets, live for threads (null → no limit applies). */
   readonly effectiveMaxLength = computed<number | null>(() => {
-    const caps = this.capsByPlatform();
-    const limits = this.selectedConnectors()
-      .map((c) => caps[c.platform]?.maxContentLength)
-      .filter((n): n is number => typeof n === 'number');
+    const limits = this.lengthsByTarget().map((row) => row.max);
     return limits.length ? Math.min(...limits) : null;
   });
 
@@ -668,13 +673,51 @@ export class ComposeComponent {
   private readonly lengthsByTarget = computed(() => {
     const caps = this.capsByPlatform();
     const description = this.description();
+    const live = this.liveMaxLengths();
     return this.selectedConnectors().flatMap((c) => {
-      const max = caps[c.platform]?.maxContentLength;
+      const threaded = this.threaded(c);
+      // A thread splits at the live cap where one is known, as the server does.
+      const max = (threaded ? live[c.connectorId] : null) ?? caps[c.platform]?.maxContentLength;
       return typeof max === 'number'
-        ? [{ max, length: contentLength(c.platform, description) }]
+        ? [{ target: c, max, length: contentLength(c.platform, description), threaded }]
         : [];
     });
   });
+
+  /**
+   * Live character caps for connectors posting as a thread, keyed by connector id: the server splits
+   * at the instance's own limit where one is reported (Fediverse), so the preview counts against it
+   * too. Null when none was reported or the lookup failed, leaving the platform's static cap.
+   */
+  private readonly liveMaxLengths = signal<Record<string, number | null>>({});
+  private readonly liveMaxLengthRequested = new Set<string>();
+
+  private readonly fetchLiveMaxLengths = effect(() => {
+    for (const target of this.selectedConnectors()) {
+      if (!this.threaded(target) || this.liveMaxLengthRequested.has(target.connectorId)) continue;
+      const id = target.connectorId;
+      this.liveMaxLengthRequested.add(id);
+      this.connectors.limits(id).subscribe({
+        next: (l) => this.liveMaxLengths.update((all) => ({ ...all, [id]: l.maxContentLength })),
+        error: () => this.liveMaxLengths.update((all) => ({ ...all, [id]: null })),
+      });
+    }
+  });
+
+  /** Whether the author chose to split an over-long post into a thread on this target (the "Thread" post option). */
+  private threaded(target: { platform: string; selectionId: string }): boolean {
+    return (
+      !!this.capsByPlatform()[target.platform]?.supportsThreads &&
+      this.targetOptions()[target.selectionId]?.['Thread'] === 'split'
+    );
+  }
+
+  /** Display names of selected targets the server will post as a thread, the description being over their cap. */
+  readonly threadTargets = computed(() =>
+    this.lengthsByTarget()
+      .filter((row) => row.threaded && row.length > row.max)
+      .map((row) => row.target.displayName),
+  );
 
   /** Length shown against {@link effectiveMaxLength}: as counted by the platform with the tightest cap. */
   readonly descriptionLength = computed(() => {
@@ -685,7 +728,7 @@ export class ComposeComponent {
     return tightest?.length ?? this.description().length;
   });
   readonly overLimit = computed(() => {
-    return this.lengthsByTarget().some((row) => row.length > row.max);
+    return this.lengthsByTarget().some((row) => !row.threaded && row.length > row.max);
   });
 
   /** Whether the author's posts carry the "Sent using PostyFox" line. */
