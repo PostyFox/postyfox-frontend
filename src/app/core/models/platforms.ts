@@ -224,6 +224,14 @@ const BRANDS: Record<string, PlatformBrand> = {
     blurb: 'platforms.LinkedIn.blurb',
     setup: 'platforms.LinkedIn.setup',
   },
+  Studiofed: {
+    label: 'Studiofed',
+    icon: 'bi-camera-fill',
+    color: '#a56d0f',
+    darkColor: '#eaa950',
+    blurb: 'platforms.Studiofed.blurb',
+    setup: 'platforms.Studiofed.setup',
+  },
 };
 
 const FALLBACK: PlatformBrand = { label: '', icon: 'bi-plug', color: '#8c57ff' };
