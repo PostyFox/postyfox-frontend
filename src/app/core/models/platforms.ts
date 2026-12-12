@@ -367,6 +367,7 @@ export function capabilitiesByPlatform(defs: ServiceDefinition[]): Record<string
       supportsRepost: d.supportsRepost,
       supportsDelete: d.supportsDelete,
       repostNetwork: d.repostNetwork ?? null,
+      repostsByUrl: d.repostsByUrl ?? true,
     };
   }
   return map;
