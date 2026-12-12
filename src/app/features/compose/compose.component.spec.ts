@@ -1662,7 +1662,11 @@ describe('ComposeComponent — reposts from other accounts', () => {
     defaultRating: null,
     credentialSource: null,
   });
-  const definition = (platform: string, repostNetwork: string | null): ServiceDefinition => ({
+  const definition = (
+    platform: string,
+    repostNetwork: string | null,
+    repostsByUrl = true,
+  ): ServiceDefinition => ({
     id: platform,
     name: platform,
     enabled: true,
@@ -1689,10 +1693,13 @@ describe('ComposeComponent — reposts from other accounts', () => {
     supportsRepost: true,
     supportsDelete: true,
     repostNetwork,
+    repostsByUrl,
   });
   const mastodon = connector('conn-m', 'Mastodon', 'Main');
   const akkoma = connector('conn-a', 'Akkoma', 'Alt');
   const bluesky = connector('conn-b', 'BlueSky', 'Sky');
+  const studiofed = connector('conn-s', 'Studiofed', 'Photos');
+  const studiofedAlt = connector('conn-s2', 'Studiofed', 'Photos alt');
 
   function configure(prefill?: PostContent): ComponentFixture<ComposeComponent> {
     const router = {
@@ -1712,7 +1719,7 @@ describe('ComposeComponent — reposts from other accounts', () => {
         {
           provide: ConnectorsService,
           useValue: {
-            list: () => of([mastodon, akkoma, bluesky]),
+            list: () => of([mastodon, akkoma, bluesky, studiofed, studiofedAlt]),
             listAllDestinations: () => of([]),
             checkMedia: () => of([]),
           },
@@ -1730,6 +1737,7 @@ describe('ComposeComponent — reposts from other accounts', () => {
                 definition('Mastodon', 'fediverse'),
                 definition('Akkoma', 'fediverse'),
                 definition('BlueSky', 'atproto'),
+                definition('Studiofed', 'fediverse', false),
               ]),
           },
         },
@@ -1760,6 +1768,20 @@ describe('ComposeComponent — reposts from other accounts', () => {
 
     expect(rowFor(fixture, mastodon.id).reposters.map((r) => r.connector.id)).toEqual([akkoma.id]);
     expect(fixture.nativeElement.textContent).toContain('Also repost from your other accounts');
+  });
+
+  it('offers Fediverse accounts for a Studiofed post, but Studiofed accounts only for Studiofed posts', () => {
+    const fixture = configure();
+    fixture.componentInstance.toggleTarget(studiofed.id);
+    fixture.componentInstance.toggleTarget(mastodon.id);
+    fixture.detectChanges();
+
+    expect(rowFor(fixture, studiofed.id).reposters.map((r) => r.connector.id)).toEqual([
+      mastodon.id,
+      akkoma.id,
+      studiofedAlt.id,
+    ]);
+    expect(rowFor(fixture, mastodon.id).reposters.map((r) => r.connector.id)).toEqual([akkoma.id]);
   });
 
   it('sends each chosen account as a repost rule with its delay in hours', () => {

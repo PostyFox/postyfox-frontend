@@ -240,6 +240,12 @@ export interface Capabilities {
    * other's posts from another account. Null or absent when only the posting account can repost.
    */
   repostNetwork?: string | null;
+  /**
+   * False when the platform can repost another account's post only on its own platform (Studiofed boosts
+   * only posts its server holds), so it is offered as a reposter only for targets on that platform.
+   * Absent from older servers: treat as true.
+   */
+  repostsByUrl?: boolean;
 }
 
 export interface ServiceDefinition extends Capabilities {

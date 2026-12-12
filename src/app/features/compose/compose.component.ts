@@ -485,7 +485,8 @@ export class ComposeComponent {
                   (c) =>
                     c.id !== target.connectorId &&
                     caps[c.platform]?.supportsRepost &&
-                    caps[c.platform]?.repostNetwork === network,
+                    caps[c.platform]?.repostNetwork === network &&
+                    (caps[c.platform]?.repostsByUrl !== false || c.platform === target.platform),
                 )
                 .map((connector) => ({ connector, minutes: chosen[connector.id] ?? null }))
             : [],
