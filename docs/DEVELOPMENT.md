@@ -14,7 +14,7 @@ How to run, build and test the PostyFox frontend. For deployment and how auth wo
 
 ## Prerequisites
 
-- Node.js 24.15+ (or 22.22.3+) and npm; CI and the Docker build use Node 24
+- Node.js 26 (24.15+ and 22.22.3+ also work) and npm; CI and the Docker build use Node 26
 - The postyfox-core stack running locally, for the APIs and login
 
 ## Run with hot reload

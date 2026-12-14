@@ -18,7 +18,7 @@ The interface is in UK English and translated through Crowdin.
 
 ## Quick start
 
-You need Node.js 24 and the postyfox-core stack running locally.
+You need Node.js 26 and the postyfox-core stack running locally.
 
 ```bash
 npm install
