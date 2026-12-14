@@ -17,6 +17,7 @@ jobs:
   node:
     uses: aneillans/github-templates/.github/workflows/node-ci.yml@v1
     with:
+      node_version: "26"
       lint_command: npm run lint
       build_command: npm run build -- --configuration production
       test_command: npm test -- --watch=false
