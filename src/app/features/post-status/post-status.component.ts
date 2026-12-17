@@ -1,7 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { Component, Input, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { TranslocoDirective, translate } from '@jsverse/transloco';
 import { Subscription, forkJoin, switchMap, timer } from 'rxjs';
 import {
@@ -65,6 +65,7 @@ export class PostStatusComponent implements OnInit, OnDestroy {
   private postId = '';
 
   private posts = inject(PostsService);
+  private router = inject(Router);
   private toast = inject(ToastService);
   private sequences = inject(SequencesService);
   private connectors = inject(ConnectorsService);
@@ -77,6 +78,8 @@ export class PostStatusComponent implements OnInit, OnDestroy {
   readonly notFound = signal(false);
   /** Automation ids with a cancel in flight, so their button disables/spins. */
   readonly cancellingAutomation = signal<Set<string>>(new Set());
+  /** Loading this post's content to open it in the composer. */
+  readonly openingEditor = signal(false);
   /** The title being edited, or null when not editing. */
   readonly editingTitle = signal<string | null>(null);
   readonly savingTitle = signal(false);
@@ -231,6 +234,19 @@ export class PostStatusComponent implements OnInit, OnDestroy {
       },
       error: (err) =>
         this.toast.error(translate('postStatus.couldNotStopFollowUp'), err?.error?.error),
+    });
+  }
+
+  /** Open the composer on a copy of this not-yet-sent post; saving there replaces it. */
+  edit(postId: string): void {
+    this.openingEditor.set(true);
+    this.posts.duplicate(postId).subscribe({
+      next: (prefill) =>
+        this.router.navigate(['/compose'], { state: { prefill, replacesPostId: postId } }),
+      error: () => {
+        this.openingEditor.set(false);
+        this.toast.error(translate('postStatus.couldNotLoadPost'));
+      },
     });
   }
 

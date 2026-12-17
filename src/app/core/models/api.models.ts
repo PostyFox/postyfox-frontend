@@ -709,6 +709,8 @@ export interface PostStatus {
   parentPostId?: string | null;
   followUps?: PostFollowUp[] | null;
   title?: string | null;
+  /** Nothing of this post has started going out, so it can still be edited (replaced). */
+  canEdit?: boolean;
 }
 
 /** Authored content of a post (`GET /api/posts/{id}/content`), used to re-seed the compose form. */
@@ -754,6 +756,8 @@ export interface PostSummary {
   pendingAutomationCount: number;
   /** This post's pending automation rules with when each should run, for the calendar view. */
   pendingAutomations?: PendingAutomation[] | null;
+  /** Nothing of this post has started going out, so it can still be edited (replaced). */
+  canEdit?: boolean;
 }
 
 /** A pending automation rule placed on the calendar. */

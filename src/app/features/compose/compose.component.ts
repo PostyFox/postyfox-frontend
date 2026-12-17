@@ -228,6 +228,8 @@ export class ComposeComponent {
   readonly savingDraft = signal(false);
   /** Set while editing an existing draft (came from the posts list "Edit"), so save/submit target it in place. */
   readonly draftId = signal<string | null>(null);
+  /** A scheduled/queued post being edited: submitting replaces it instead of adding another. */
+  readonly replacesPostId = signal<string | null>(null);
 
   // form state
   readonly selectedTargets = signal<Set<string>>(new Set());
@@ -890,15 +892,18 @@ export class ComposeComponent {
   );
 
   constructor() {
-    // "Post again" (history) and "Edit" (drafts) hand us the original content via router state;
-    // only "Edit" also sets draftId, so saving/publishing target the same post instead of creating one.
+    // "Post again" (history) and "Edit" (drafts, pending posts) hand us the original content via
+    // router state. Editing a draft sets draftId, so saving/publishing target the same post; editing a
+    // pending post sets replacesPostId, so submitting swaps the original for this one.
     const state = (this.router.getCurrentNavigation()?.extras.state ??
       (typeof history !== 'undefined' ? history.state : null)) as {
       prefill?: PostContent;
       draftId?: string;
+      replacesPostId?: string;
     } | null;
     const prefill = state?.prefill;
     if (state?.draftId) this.draftId.set(state.draftId);
+    if (state?.replacesPostId) this.replacesPostId.set(state.replacesPostId);
 
     forkJoin({
       connectors: this.connectors.list(),
@@ -1058,8 +1063,8 @@ export class ComposeComponent {
 
   /**
    * Re-seeds the form from a past post. Only re-ticks targets that still exist and are enabled.
-   * Editing a draft ({@link draftId} set) also restores its schedule. Unlike "post again", it
-   * hasn't been sent yet, so a future schedule is still meaningful.
+   * Editing a draft or pending post ({@link draftId} / {@link replacesPostId} set) also restores its
+   * schedule. Unlike "post again", it hasn't been sent yet, so a future schedule is still meaningful.
    */
   private applyPrefill(content: PostContent): void {
     const available = new Set(this.selectableTargets().map((t) => t.selectionId));
@@ -1127,7 +1132,7 @@ export class ComposeComponent {
       })),
     );
     this.ensureDefaultMedia();
-    if (this.draftId() && content.postAt) {
+    if ((this.draftId() || this.replacesPostId()) && content.postAt) {
       this.scheduleEnabled.set(true);
       // <input type="datetime-local"> wants local time with no zone/seconds.
       const local = new Date(content.postAt);
@@ -1595,8 +1600,22 @@ export class ComposeComponent {
 
     const body = this.buildBody();
     const draftId = this.draftId();
+    const replacesPostId = this.replacesPostId();
 
     this.submitting.set(true);
+    if (replacesPostId) {
+      this.posts.replace(replacesPostId, body).subscribe({
+        next: (res) => {
+          this.toast.success(translate('compose.postUpdated'));
+          this.router.navigate(['/posts', res.postId]);
+        },
+        error: (err) => {
+          this.toast.error(translate('compose.couldNotUpdatePost'), err?.error?.error);
+          this.submitting.set(false);
+        },
+      });
+      return;
+    }
     if (draftId) {
       // Editing an existing draft: persist the edits, then publish it. It stops being a draft.
       this.posts.updateDraft(draftId, body).subscribe({

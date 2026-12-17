@@ -3,6 +3,16 @@
     [title]="tr('postStatus.postStatus')"
     [subtitle]="tr('postStatus.deliveryProgressAcrossTargets')"
   >
+    @if (status()?.canEdit) {
+      <button
+        type="button"
+        class="btn btn-primary"
+        [disabled]="openingEditor()"
+        (click)="edit(status()!.postId)"
+      >
+        <i class="bi bi-pencil me-1"></i> {{ tr('postStatus.editPost') }}
+      </button>
+    }
     <a class="btn btn-outline-secondary" routerLink="/compose">
       <i class="bi bi-pencil-square me-1"></i> {{ tr('postStatus.newPost') }}
     </a>

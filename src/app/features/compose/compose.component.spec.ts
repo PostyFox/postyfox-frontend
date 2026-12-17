@@ -1,4 +1,4 @@
-import type { MockedObject } from 'vitest';
+import type { Mock, MockedObject } from 'vitest';
 import { HttpResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
@@ -1844,5 +1844,140 @@ describe('ComposeComponent — reposts from other accounts', () => {
     const row = rowFor(fixture, mastodon.id);
     expect(row.rule).toBeNull();
     expect(row.reposters).toEqual([{ connector: akkoma, minutes: 30 }]);
+  });
+});
+
+describe('ComposeComponent — editing a pending post', () => {
+  const mastodon: UserConnector = {
+    id: 'conn-m',
+    serviceDefinitionId: 'Mastodon',
+    platform: 'Mastodon',
+    displayName: 'Main',
+    configJson: '{}',
+    enabled: true,
+    defaultIncludeTags: true,
+    defaultRating: null,
+    credentialSource: null,
+  };
+  const definition: ServiceDefinition = {
+    id: 'Mastodon',
+    name: 'Mastodon',
+    enabled: true,
+    configSchema: '{}',
+    secureConfigSchema: null,
+    postOptionsSchema: null,
+    platform: 'Mastodon',
+    supportsTitle: false,
+    supportsMedia: true,
+    supportsThreads: false,
+    maxContentLength: 500,
+    supportsOAuth: true,
+    supportsCookiePairing: false,
+    supportsRating: false,
+    requiresRating: false,
+    supportsTags: false,
+    requiresTags: false,
+    minTags: 0,
+    requiresMedia: false,
+    supportsTextOnly: false,
+    warning: null,
+    supportsMultipleTargets: false,
+    supportsContentWarning: false,
+    supportsRepost: true,
+    supportsDelete: true,
+    repostNetwork: null,
+    repostsByUrl: true,
+  };
+  const postAt = '2030-01-02T03:04:00.000Z';
+  const prefill: PostContent = {
+    title: 'Before',
+    description: 'Body',
+    htmlDescription: null,
+    tags: [],
+    media: [],
+    templateId: null,
+    variables: {},
+    connectorIds: [mastodon.id],
+    postAt,
+    targetOptions: {},
+    targetIncludeTags: {},
+    targetRating: {},
+    targetAutomations: {},
+  };
+
+  let posts: { create: Mock; replace: Mock; list: Mock };
+  let router: { getCurrentNavigation: Mock; navigate: Mock };
+
+  function configure(): ComponentFixture<ComposeComponent> {
+    posts = { create: vi.fn(), replace: vi.fn(), list: vi.fn() };
+    router = { getCurrentNavigation: vi.fn(), navigate: vi.fn() };
+    router.getCurrentNavigation.mockReturnValue({
+      extras: { state: { prefill, replacesPostId: 'old-post' } },
+    });
+    TestBed.configureTestingModule({
+      imports: [ComposeComponent, translocoTesting()],
+      providers: [
+        {
+          provide: ConnectorsService,
+          useValue: {
+            list: () => of([mastodon]),
+            listAllDestinations: () => of([]),
+            checkMedia: () => of([]),
+          },
+        },
+        { provide: TemplatesService, useValue: { list: () => of([]) } },
+        { provide: SequencesService, useValue: { list: () => of([]) } },
+        { provide: ProfileService, useValue: { getSettings: () => of(profileSettings) } },
+        { provide: TagPresetsService, useValue: { list: () => of([]) } },
+        { provide: TextTemplatesService, useValue: { list: () => of([]) } },
+        { provide: ServicesService, useValue: { list: () => of([definition]) } },
+        { provide: PostsService, useValue: posts },
+        {
+          provide: MediaService,
+          useValue: { upload: vi.fn(), getLimits: () => of({ maxUploadSizeBytes: null }) },
+        },
+        { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } },
+        { provide: Router, useValue: router },
+      ],
+    });
+    const fixture = TestBed.createComponent(ComposeComponent);
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  it('keeps the schedule and hides "Save draft"', () => {
+    const fixture = configure();
+    const c = fixture.componentInstance;
+
+    expect(c.scheduleEnabled()).toBe(true);
+    expect(new Date(c.postAt()).toISOString()).toBe(postAt);
+    expect(fixture.nativeElement.textContent).not.toContain('Save draft');
+  });
+
+  it('replaces the original post on submit instead of creating another', () => {
+    const fixture = configure();
+    posts.replace.mockReturnValue(of({ postId: 'new-post', rootStatus: 0 }));
+    fixture.componentInstance.title.set('After');
+
+    fixture.componentInstance.submit();
+
+    expect(posts.create).not.toHaveBeenCalled();
+    expect(posts.replace).toHaveBeenCalledWith(
+      'old-post',
+      expect.objectContaining({ title: 'After', targets: [mastodon.id] }),
+    );
+    expect(router.navigate).toHaveBeenCalledWith(['/posts', 'new-post']);
+  });
+
+  it('stays on the form if the original has started sending', () => {
+    const fixture = configure();
+    posts.replace.mockReturnValue(
+      throwError(() => ({ status: 409, error: { error: 'too late' } })),
+    );
+
+    fixture.componentInstance.submit();
+
+    expect(router.navigate).not.toHaveBeenCalled();
+    expect(fixture.componentInstance.submitting()).toBe(false);
   });
 });
