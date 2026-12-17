@@ -49,6 +49,14 @@ export class PostsService {
     return this.http.post<PostContent>(`${this.base}/${id}/duplicate`, null);
   }
 
+  /**
+   * Swaps a post nothing of which has gone out yet for an edited version: creates the new post and
+   * deletes the original in one step. 409 if it has started sending meanwhile (the original stays).
+   */
+  replace(id: string, body: CreatePostRequest): Observable<CreatePostResponse> {
+    return this.http.post<CreatePostResponse>(`${this.base}/${id}/replace`, body);
+  }
+
   /** Cancels every target that hasn't been sent yet. 409 if there's nothing left to cancel. */
   cancel(id: string): Observable<void> {
     return this.http.post<void>(`${this.base}/${id}/cancel`, null);

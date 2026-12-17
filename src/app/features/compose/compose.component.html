@@ -1,7 +1,9 @@
 <ng-container *transloco="let tr">
   <app-page-header
-    [title]="tr('compose.compose')"
-    [subtitle]="tr('compose.writeOnceDeliverEverywhere')"
+    [title]="replacesPostId() ? tr('compose.editPost') : tr('compose.compose')"
+    [subtitle]="
+      replacesPostId() ? tr('compose.savingReplacesPost') : tr('compose.writeOnceDeliverEverywhere')
+    "
   ></app-page-header>
 
   @if (loading()) {
@@ -1073,18 +1075,21 @@
         }
 
         <div class="d-flex gap-2">
-          <button
-            class="btn btn-outline-secondary btn-lg flex-shrink-0"
-            (click)="saveDraft()"
-            [disabled]="!canSaveDraft()"
-          >
-            @if (savingDraft()) {
-              <span class="spinner-border spinner-border-sm me-1"></span>
-            } @else {
-              <i class="bi bi-save me-1"></i>
-            }
-            {{ tr('compose.saveDraft') }}
-          </button>
+          <!-- A draft saved while editing a pending post would sit beside the original, not replace it. -->
+          @if (!replacesPostId()) {
+            <button
+              class="btn btn-outline-secondary btn-lg flex-shrink-0"
+              (click)="saveDraft()"
+              [disabled]="!canSaveDraft()"
+            >
+              @if (savingDraft()) {
+                <span class="spinner-border spinner-border-sm me-1"></span>
+              } @else {
+                <i class="bi bi-save me-1"></i>
+              }
+              {{ tr('compose.saveDraft') }}
+            </button>
+          }
           <button
             class="btn btn-primary btn-lg flex-grow-1"
             (click)="submit()"
