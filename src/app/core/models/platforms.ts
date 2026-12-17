@@ -333,6 +333,11 @@ export function capabilityChips(c: Capabilities): CapabilityChip[] {
       on: c.supportsContentWarning,
     },
     {
+      label: translate('platforms.chips.comments'),
+      icon: 'bi-chat-left-text',
+      on: !!c.commentWatchHours,
+    },
+    {
       label: c.maxContentLength
         ? translate('platforms.chips.chars', { count: c.maxContentLength })
         : translate('platforms.chips.noLimit'),
@@ -368,6 +373,7 @@ export function capabilitiesByPlatform(defs: ServiceDefinition[]): Record<string
       supportsDelete: d.supportsDelete,
       repostNetwork: d.repostNetwork ?? null,
       repostsByUrl: d.repostsByUrl ?? true,
+      commentWatchHours: d.commentWatchHours ?? null,
     };
   }
   return map;

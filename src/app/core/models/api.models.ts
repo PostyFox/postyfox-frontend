@@ -235,6 +235,8 @@ export interface Capabilities {
   supportsRepost: boolean;
   /** True when the platform can delete an already-delivered post. */
   supportsDelete: boolean;
+  /** Hours after delivery that comments are read back; null or absent when they aren't. */
+  commentWatchHours?: number | null;
   /**
    * Connectors whose platforms share a network (every Fediverse platform shares one) can repost each
    * other's posts from another account. Null or absent when only the posting account can repost.
@@ -699,6 +701,22 @@ export interface PostTargetStatus {
   rating: ContentRating | null;
   /** This target's post-delivery automation rules (issue #323), if any. */
   automations: PostTargetAutomation[] | null;
+  /** Comments read back from the platform, oldest first. */
+  comments?: PostTargetComment[] | null;
+  /** When comments are next checked; null when they aren't (or no longer) watched. */
+  commentsNextPollAt?: string | null;
+  /** Why the last comment check failed, if it did. */
+  commentsError?: string | null;
+}
+
+/** A comment someone left on a delivered target, read back from its platform. `text` is plain text. */
+export interface PostTargetComment {
+  id: string;
+  authorName: string;
+  authorUrl: string | null;
+  text: string;
+  url: string | null;
+  postedAt: string | null;
 }
 
 export interface PostStatus {
@@ -758,6 +776,8 @@ export interface PostSummary {
   pendingAutomations?: PendingAutomation[] | null;
   /** Nothing of this post has started going out, so it can still be edited (replaced). */
   canEdit?: boolean;
+  /** How many comments have been read back across this post's targets. */
+  commentCount?: number;
 }
 
 /** A pending automation rule placed on the calendar. */
