@@ -190,3 +190,87 @@ describe('PostStatusComponent title and reposts', () => {
     expect(text).toContain('in 15 min');
   });
 });
+
+describe('PostStatusComponent comments', () => {
+  const target = {
+    targetId: 't1',
+    status: 'Delivered',
+    externalId: 'e1',
+    externalUrl: 'https://x/1',
+    error: null,
+    attempts: 1,
+    includeTags: true,
+    tagsOmitted: 0,
+    rating: null,
+    automations: [],
+  };
+  const status = {
+    postId: 'p1',
+    rootStatus: PostRootStatus.Delivered,
+    followUps: [],
+    targets: [
+      {
+        ...target,
+        platform: 'Mastodon',
+        commentsNextPollAt: '2026-12-17T12:15:00Z',
+        comments: [
+          {
+            id: 'c1',
+            authorName: 'Bob',
+            authorUrl: 'https://x/@bob',
+            text: 'Lovely\ncolours',
+            url: 'https://x/@bob/9',
+            postedAt: '2026-12-17T10:00:00Z',
+          },
+        ],
+      },
+      {
+        ...target,
+        targetId: 't2',
+        platform: 'Bluesky',
+        commentsError: 'HTTP 403 insufficient scope',
+      },
+      { ...target, targetId: 't3', platform: 'Discord' },
+    ],
+  } as unknown as PostStatus;
+
+  async function create() {
+    vi.useFakeTimers();
+    await TestBed.configureTestingModule({
+      imports: [PostStatusComponent, translocoTesting()],
+      providers: [
+        provideRouter([]),
+        { provide: PostsService, useValue: { getStatus: () => of(status) } },
+        { provide: SequencesService, useValue: { list: () => of([]) } },
+        {
+          provide: ConnectorsService,
+          useValue: { list: () => of([]), listAllDestinations: () => of([]) },
+        },
+        { provide: ServicesService, useValue: { list: () => of([]) } },
+      ],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(PostStatusComponent);
+    fixture.componentRef.setInput('id', 'p1');
+    fixture.detectChanges();
+    vi.advanceTimersByTime(1);
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  afterEach(() => vi.useRealTimers());
+
+  it('shows comments and check state only for watched targets', async () => {
+    const fixture = await create();
+    const c = fixture.componentInstance;
+    const el: HTMLElement = fixture.nativeElement;
+
+    expect(c.commentTargets().map((t) => t.platform)).toEqual(['Mastodon', 'Bluesky']);
+    expect(c.commentCount()).toBe(1);
+    expect(el.textContent).toContain('Comments (1)');
+    expect(el.textContent).toContain('Lovely\ncolours');
+    expect(el.querySelector('a[href="https://x/@bob"]')?.textContent).toContain('Bob');
+    expect(el.querySelector('a[href="https://x/@bob/9"]')).not.toBeNull();
+    expect(el.textContent).toContain("Couldn't check for comments: HTTP 403 insufficient scope");
+    expect(el.textContent).toContain('No comments yet');
+  });
+});

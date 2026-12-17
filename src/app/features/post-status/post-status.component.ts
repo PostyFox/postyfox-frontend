@@ -121,6 +121,16 @@ export class PostStatusComponent implements OnInit, OnDestroy {
     );
   });
 
+  /** Targets with comments, a comment check pending, or a failed check, for the comments card. */
+  readonly commentTargets = computed(() =>
+    (this.status()?.targets ?? []).filter(
+      (t) => t.comments?.length || t.commentsNextPollAt || t.commentsError,
+    ),
+  );
+  readonly commentCount = computed(() =>
+    this.commentTargets().reduce((n, t) => n + (t.comments?.length ?? 0), 0),
+  );
+
   readonly rootMeta = computed(() => {
     const s = this.status();
     return s ? ROOT_STATUS_META[s.rootStatus] : null;
