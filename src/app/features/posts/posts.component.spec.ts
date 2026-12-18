@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 
 import { environment } from '../../../environments/environment';
 import {
@@ -140,6 +140,25 @@ describe('PostsComponent', () => {
 
     expect(button().disabled).toBe(true);
     expect(button().title).toContain('no longer available');
+  });
+
+  it('offers Edit only on posts nothing of which has gone out, and opens a copy to replace it', () => {
+    const el = render([{ ...soon, canEdit: true }, inFlight]);
+    const edits = [...el.querySelectorAll('button')].filter(
+      (b) => b.textContent?.trim() === 'Edit',
+    );
+    expect(edits.length).toBe(1);
+
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    edits[0].click();
+    const prefill = { title: 'Post soon' };
+    TestBed.inject(HttpTestingController)
+      .expectOne(`${environment.apiBaseUrl}/posts/soon/duplicate`)
+      .flush(prefill);
+
+    expect(navigate).toHaveBeenCalledWith(['/compose'], {
+      state: { prefill, replacesPostId: 'soon' },
+    });
   });
 
   it('splits future scheduled posts out of active, soonest first', () => {

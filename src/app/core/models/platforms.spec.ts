@@ -4,7 +4,13 @@ import { TranslocoService } from '@jsverse/transloco';
 
 import enGB from '../../../../public/i18n/en-GB.json';
 import { translocoTesting } from '../../../testing/transloco-testing';
-import { advertisingLength, brandFor, capabilitiesByPlatform, contentLength } from './platforms';
+import {
+  advertisingLength,
+  brandFor,
+  capabilitiesByPlatform,
+  capabilityChips,
+  contentLength,
+} from './platforms';
 import { darkThemeActive } from './theme';
 
 // brandFor() translates its copy, which needs a TranslocoService with en-GB loaded.
@@ -100,5 +106,20 @@ describe('contentLength', () => {
   it('counts the raw text on other platforms', () => {
     const body = '[site](https://example.com)';
     expect(contentLength('DiscordWH', body)).toBe(body.length);
+  });
+});
+
+describe('capabilityChips', () => {
+  it('shows the Comments chip on for platforms whose comments are read back', () => {
+    const caps = capabilitiesByPlatform([
+      { id: 'Mastodon', platform: 'Mastodon', commentWatchHours: 168 } as ServiceDefinition,
+      { id: 'FurAffinity', platform: 'FurAffinity' } as ServiceDefinition,
+    ]);
+
+    const comments = (platform: string) =>
+      capabilityChips(caps[platform]).find((c) => c.label === enGB.platforms.chips.comments);
+
+    expect(comments('Mastodon')?.on).toBe(true);
+    expect(comments('FurAffinity')?.on).toBe(false);
   });
 });

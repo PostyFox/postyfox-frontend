@@ -254,13 +254,18 @@ export class PostsComponent implements OnInit, OnDestroy {
     });
   }
 
-  /** Open the composer pre-filled with a fresh copy of this post's content ("post again"). */
-  recreate(p: PostSummary): void {
+  /**
+   * Open the composer pre-filled with a fresh copy of this post's content: "post again", or with
+   * `replace` an edit of a post that hasn't gone out yet, which on save swaps out the original.
+   */
+  recreate(p: PostSummary, replace = false): void {
     this.setBusy(p.postId, true);
     this.posts.duplicate(p.postId).subscribe({
       next: (prefill) => {
         this.setBusy(p.postId, false);
-        this.router.navigate(['/compose'], { state: { prefill } });
+        this.router.navigate(['/compose'], {
+          state: replace ? { prefill, replacesPostId: p.postId } : { prefill },
+        });
       },
       error: (err) => {
         this.setBusy(p.postId, false);

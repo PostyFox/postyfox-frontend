@@ -224,6 +224,14 @@ const BRANDS: Record<string, PlatformBrand> = {
     blurb: 'platforms.LinkedIn.blurb',
     setup: 'platforms.LinkedIn.setup',
   },
+  Studiofed: {
+    label: 'Studiofed',
+    icon: 'bi-camera-fill',
+    color: '#a56d0f',
+    darkColor: '#eaa950',
+    blurb: 'platforms.Studiofed.blurb',
+    setup: 'platforms.Studiofed.setup',
+  },
 };
 
 const FALLBACK: PlatformBrand = { label: '', icon: 'bi-plug', color: '#8c57ff' };
@@ -325,6 +333,11 @@ export function capabilityChips(c: Capabilities): CapabilityChip[] {
       on: c.supportsContentWarning,
     },
     {
+      label: translate('platforms.chips.comments'),
+      icon: 'bi-chat-left-text',
+      on: !!c.commentWatchHours,
+    },
+    {
       label: c.maxContentLength
         ? translate('platforms.chips.chars', { count: c.maxContentLength })
         : translate('platforms.chips.noLimit'),
@@ -359,6 +372,8 @@ export function capabilitiesByPlatform(defs: ServiceDefinition[]): Record<string
       supportsRepost: d.supportsRepost,
       supportsDelete: d.supportsDelete,
       repostNetwork: d.repostNetwork ?? null,
+      repostsByUrl: d.repostsByUrl ?? true,
+      commentWatchHours: d.commentWatchHours ?? null,
     };
   }
   return map;

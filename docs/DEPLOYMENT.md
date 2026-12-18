@@ -31,7 +31,7 @@ That responsibility lives in `deploy/oauth2-proxy/oauth2-proxy.cfg` in the core 
 
 ## The container
 
-`Dockerfile` builds the SPA (Node 24) and serves the static bundle with nginx (`nginx.conf`), which
+`Dockerfile` builds the SPA (Node 26) and serves the static bundle with nginx (`nginx.conf`), which
 does the SPA deep-link fallback to `index.html`. The image only serves static files. It never handles
 API or `/oauth2` traffic (the gateway routes those elsewhere). `docker-entrypoint.sh` writes the
 operator name and contact (`OPERATOR_NAME`, `OPERATOR_CONTACT`) into a JSON asset at startup, so one

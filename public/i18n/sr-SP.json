@@ -813,6 +813,10 @@
     "LinkedIn": {
       "blurb": "Share posts and images to your LinkedIn feed.",
       "setup": "Connect with LinkedIn to authorise your account. Posts go to your personal feed with up to 20 images; LinkedIn asks you to reconnect every 60 days."
+    },
+    "Studiofed": {
+      "blurb": "Publish photos to your Studiofed account.",
+      "setup": "Enter the URL of your Studiofed server, then connect to authorise your account. Every post needs a caption and at least one image."
     }
   },
   "rating": {
