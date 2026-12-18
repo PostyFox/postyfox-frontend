@@ -6,6 +6,8 @@ import { of, throwError } from 'rxjs';
 
 import {
   AutomationAction,
+  MediaCheckResultItem,
+  MediaInfo,
   MediaRef,
   PostContent,
   TagPreset,
@@ -77,7 +79,7 @@ describe('ComposeComponent — default media selection', () => {
     supportsDelete: true,
   };
 
-  let media: Pick<MockedObject<MediaService>, 'upload' | 'getLimits'>;
+  let media: Pick<MockedObject<MediaService>, 'upload' | 'getLimits' | 'info' | 'content'>;
   let connectors: Pick<
     MockedObject<ConnectorsService>,
     'list' | 'listAllDestinations' | 'checkMedia' | 'limits'
@@ -100,7 +102,11 @@ describe('ComposeComponent — default media selection', () => {
     return fixture.whenStable().then(() => fixture.detectChanges());
   }
 
-  function configure(prefill?: PostContent): ComponentFixture<ComposeComponent> {
+  function configure(
+    prefill?: PostContent,
+    checks: MediaCheckResultItem[] = [],
+    info: MediaInfo = { size: 1234, width: 400, height: 1000 },
+  ): ComponentFixture<ComposeComponent> {
     // Stub the pixel-dimension decode the upload pre-flight runs (the fake files aren't real images),
     // so it settles as a pending task and fixture.whenStable() can wait for it.
     // jsdom has no createImageBitmap, so stub the global rather than spying on it.
@@ -113,8 +119,12 @@ describe('ComposeComponent — default media selection', () => {
     media = {
       upload: vi.fn().mockName('MediaService.upload'),
       getLimits: vi.fn().mockName('MediaService.getLimits'),
+      info: vi.fn().mockName('MediaService.info'),
+      content: vi.fn().mockName('MediaService.content'),
     };
     media.getLimits.mockReturnValue(of({ maxUploadSizeBytes: null }));
+    media.info.mockReturnValue(of(info));
+    media.content.mockReturnValue(of(new Blob(['x'])));
     connectors = {
       list: vi.fn().mockName('ConnectorsService.list'),
       listAllDestinations: vi.fn().mockName('ConnectorsService.listAllDestinations'),
@@ -124,7 +134,7 @@ describe('ComposeComponent — default media selection', () => {
     connectors.limits.mockReturnValue(throwError(() => new Error('no limits')));
     connectors.list.mockReturnValue(of([mastodonConnector]));
     connectors.listAllDestinations.mockReturnValue(of([]));
-    connectors.checkMedia.mockReturnValue(of([]));
+    connectors.checkMedia.mockReturnValue(of(checks));
 
     router = {
       getCurrentNavigation: vi.fn().mockName('Router.getCurrentNavigation'),
@@ -330,6 +340,83 @@ describe('ComposeComponent — default media selection', () => {
     expect(fixture.componentInstance.mediaItems().map((i) => i.isDefault)).toEqual([true, false]);
   });
 
+  describe('media on a reopened post', () => {
+    const reopened = (ref: Partial<MediaRef> = {}): PostContent => ({
+      title: null,
+      description: null,
+      htmlDescription: null,
+      tags: [],
+      media: [{ container: 'media', key: 'u/tall.png', contentType: 'image/png', ...ref }],
+      templateId: null,
+      variables: {},
+      connectorIds: ['conn-1'],
+      postAt: null,
+      targetOptions: {},
+      targetIncludeTags: {},
+      targetRating: {},
+      targetAutomations: {},
+    });
+    const portraitLimits = {
+      connectorId: 'conn-1',
+      platform: 'Mastodon',
+      displayName: 'My Mastodon',
+      willResize: false,
+      imageMinAspectRatio: 0.8,
+      imageMaxAspectRatio: 1.91,
+    } as MediaCheckResultItem;
+
+    it('is checked against platform limits, so pad and crop are required as on a new post', () => {
+      const fixture = configure(reopened(), [portraitLimits]);
+      const c = fixture.componentInstance;
+      fixture.detectChanges();
+
+      expect(connectors.checkMedia).toHaveBeenCalledWith({
+        connectorIds: ['conn-1'],
+        fileSize: 1234,
+        mimeType: 'image/png',
+        width: 400,
+        height: 1000,
+      });
+      expect(c.framingIssues()).toEqual(['tall.png']);
+      const crop = (fixture.nativeElement as HTMLElement).querySelector('#crop-0');
+      expect((crop as HTMLInputElement).disabled).toBe(false);
+      // The image itself is only downloaded once an editor needs it.
+      expect(media.content).not.toHaveBeenCalled();
+
+      c.setFramingMode(0, MediaFramingMode.Crop);
+      fixture.detectChanges();
+
+      expect(media.content).toHaveBeenCalledTimes(1);
+      expect(
+        (fixture.nativeElement as HTMLElement).querySelector('app-crop-editor'),
+      ).not.toBeNull();
+    });
+
+    it('decodes the image itself when the server could not measure it', async () => {
+      const fixture = configure(reopened(), [], { size: 1234, width: null, height: null });
+
+      await vi.waitFor(() => {
+        const item = fixture.componentInstance.mediaItems()[0];
+        expect([item.width, item.height]).toEqual([100, 100]);
+      });
+    });
+
+    it('restores the focal point and lets it be changed without pad or crop', () => {
+      const fixture = configure(reopened({ focalPoint: { x: 0.2, y: 0.3 } }));
+      const c = fixture.componentInstance;
+      fixture.detectChanges();
+      const root = fixture.nativeElement as HTMLElement;
+      expect(root.textContent).toContain('Change focal point');
+
+      c.toggleFocal(0);
+      fixture.detectChanges();
+
+      expect(root.querySelector('app-focal-point-editor')).not.toBeNull();
+      expect(c.mediaItems()[0].framing).toBeNull();
+      expect(c['buildBody']().media?.[0].focalPoint).toEqual({ x: 0.2, y: 0.3 });
+    });
+  });
+
   /** The "Media" card specifically — several other cards reuse the same `.border.rounded` row styling. */
   function mediaCard(fixture: ComponentFixture<ComposeComponent>): HTMLElement {
     const cards = Array.from(
@@ -481,7 +568,7 @@ describe('ComposeComponent — client-side upload size cap', () => {
     supportsDelete: true,
   };
 
-  let media: Pick<MockedObject<MediaService>, 'upload' | 'getLimits'>;
+  let media: Pick<MockedObject<MediaService>, 'upload' | 'getLimits' | 'info' | 'content'>;
 
   function configure(maxUploadSizeBytes: number | null): ComponentFixture<ComposeComponent> {
     // Stub the pixel-dimension decode the upload pre-flight runs (the fake files aren't real images),
@@ -495,6 +582,8 @@ describe('ComposeComponent — client-side upload size cap', () => {
     media = {
       upload: vi.fn().mockName('MediaService.upload'),
       getLimits: vi.fn().mockName('MediaService.getLimits'),
+      info: vi.fn().mockName('MediaService.info'),
+      content: vi.fn().mockName('MediaService.content'),
     };
     media.getLimits.mockReturnValue(of({ maxUploadSizeBytes }));
 
@@ -696,6 +785,8 @@ describe('ComposeComponent — media-required platforms (Instagram)', () => {
     const media = {
       upload: vi.fn().mockName('MediaService.upload'),
       getLimits: vi.fn().mockName('MediaService.getLimits'),
+      info: vi.fn().mockName('MediaService.info'),
+      content: vi.fn().mockName('MediaService.content'),
     };
     media.getLimits.mockReturnValue(of({ maxUploadSizeBytes: null }));
 
@@ -858,6 +949,7 @@ describe('ComposeComponent — media-required platforms (Instagram)', () => {
     expect(c.mediaItems()[0].framing).toEqual({
       mode: MediaFramingMode.Crop,
       crop: { x: 0, y: 0.25, width: 1, height: 0.5 },
+      aspectRatio: null,
     });
   });
 
@@ -869,7 +961,134 @@ describe('ComposeComponent — media-required platforms (Instagram)', () => {
 
     const body = c['buildBody']();
 
-    expect(body.media?.[0].framing).toEqual({ mode: MediaFramingMode.Pad, background: '#112233' });
+    expect(body.media?.[0].framing).toEqual({
+      mode: MediaFramingMode.Pad,
+      background: '#112233',
+      aspectRatio: null,
+    });
+  });
+
+  describe('mixed-shape carousel', () => {
+    const image = (name: string, width?: number, height?: number) => ({
+      ref: { container: 'media', key: `u/${name}`, contentType: 'image/png' },
+      name,
+      alt: '',
+      isDefault: false,
+      width,
+      height,
+      previewUrl: `blob:${name}`,
+    });
+
+    it('warns, without blocking, when images differ in shape from the first', () => {
+      const fixture = configure();
+      withTallImage(fixture); // loads the Instagram limits
+      const c = fixture.componentInstance;
+      c.mediaItems.set([
+        image('first.png', 1000, 1000),
+        image('same.png', 500, 500),
+        image('wide.png', 1500, 1000),
+      ]);
+      fixture.detectChanges();
+
+      expect(c.carouselMismatch()).toEqual({ first: 'first.png', files: ['wide.png'] });
+      expect((fixture.nativeElement as HTMLElement).textContent).toContain(
+        'Instagram will crop some of these images',
+      );
+      expect(c.framingIssues()).toEqual([]);
+    });
+
+    it('judges shapes after pad or crop', () => {
+      const fixture = configure();
+      withTallImage(fixture);
+      const c = fixture.componentInstance;
+      c.mediaItems.set([image('first.png', 800, 1000), image('tall.png', 400, 1000)]);
+      expect(c.carouselMismatch()).toBeNull(); // still awaiting the pad/crop choice
+
+      // Both bring 0.4 up to 4:5, the first image's shape.
+      c.setFramingMode(1, MediaFramingMode.Pad);
+      expect(c.carouselMismatch()).toBeNull();
+      c.setFramingMode(1, MediaFramingMode.Crop);
+      expect(c.carouselMismatch()).toBeNull();
+
+      c.setCrop(1, { x: 0, y: 0, width: 1, height: 0.4 });
+      expect(c.carouselMismatch()?.files).toEqual(['tall.png']);
+    });
+
+    it('pads or crops an in-range image to the shape of the first by default', () => {
+      const fixture = configure();
+      withTallImage(fixture);
+      const c = fixture.componentInstance;
+      c.mediaItems.set([image('first.png', 1000, 1000), image('wide.png', 1500, 1000)]);
+
+      c.setFramingMode(1, MediaFramingMode.Pad);
+      expect(c.mediaItems()[1].framing?.aspectRatio).toBe(1);
+      expect(c.carouselMismatch()).toBeNull();
+
+      c.setFramingMode(1, MediaFramingMode.Crop);
+      const crop = c.mediaItems()[1].framing?.crop;
+      expect(crop?.width).toBeCloseTo(2 / 3);
+      expect(crop?.height).toBe(1);
+      expect(c.carouselMismatch()).toBeNull();
+    });
+
+    it('lets the shape be changed, and warns again when it no longer matches', () => {
+      const fixture = configure();
+      withTallImage(fixture);
+      const c = fixture.componentInstance;
+      c.mediaItems.set([image('first.png', 1500, 1000), image('square.png', 1000, 1000)]);
+      c.setFramingMode(1, MediaFramingMode.Pad);
+      c.setPadBackground(1, '#112233');
+      fixture.detectChanges();
+      const select = (fixture.nativeElement as HTMLElement).querySelector('#shape-1');
+      expect(
+        Array.from(select!.querySelectorAll('option')).map((o) => o.textContent?.trim()),
+      ).toEqual([
+        'Any accepted shape',
+        'Same as first image',
+        'Square (1:1)',
+        'Portrait (4:5)',
+        'Landscape (1.91:1)',
+      ]);
+
+      c.setFramingShape(1, 0.8);
+
+      expect(c.mediaItems()[1].framing).toEqual({
+        mode: MediaFramingMode.Pad,
+        background: '#112233',
+        aspectRatio: 0.8,
+      });
+      expect(c.carouselMismatch()?.files).toEqual(['square.png']);
+    });
+
+    it('says nothing for a single image, unknown shapes, or when Instagram is not selected', () => {
+      const fixture = configure();
+      withTallImage(fixture);
+      const c = fixture.componentInstance;
+      c.mediaItems.set([image('a.png', 1000, 1000)]);
+      expect(c.carouselMismatch()).toBeNull();
+
+      c.mediaItems.set([image('clip.mp4'), image('b.png', 1500, 1000)]);
+      expect(c.carouselMismatch()).toBeNull();
+
+      c.mediaItems.set([image('a.png', 1000, 1000), image('b.png', 1500, 1000)]);
+      expect(c.carouselMismatch()).not.toBeNull();
+      c.selectedTargets.set(new Set());
+      expect(c.carouselMismatch()).toBeNull();
+    });
+  });
+
+  it('keeps the focal point independent of pad and crop', () => {
+    const fixture = configure();
+    withTallImage(fixture);
+    const c = fixture.componentInstance;
+
+    c.setFocalPoint(0, { x: 0.25, y: 0.75 });
+    c.setFramingMode(0, MediaFramingMode.Crop);
+    c.clearFraming(0);
+
+    const ref = c['buildBody']().media?.[0];
+    expect(ref?.framing).toBeNull();
+    expect(ref?.focalPoint).toEqual({ x: 0.25, y: 0.75 });
   });
 
   it('needs no framing for an image already inside the platform shape', () => {
@@ -937,6 +1156,8 @@ describe('ComposeComponent — text-only posts (FurAffinity journals)', () => {
     const media = {
       upload: vi.fn().mockName('MediaService.upload'),
       getLimits: vi.fn().mockName('MediaService.getLimits'),
+      info: vi.fn().mockName('MediaService.info'),
+      content: vi.fn().mockName('MediaService.content'),
     };
     media.getLimits.mockReturnValue(of({ maxUploadSizeBytes: null }));
     const connectors = {

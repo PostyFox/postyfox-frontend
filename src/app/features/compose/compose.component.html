@@ -720,7 +720,7 @@
                                 [id]="'crop-' + i"
                                 [name]="'framing-' + i"
                                 [checked]="m.framing?.mode === framingMode.Crop"
-                                [disabled]="!m.previewUrl || !framing?.cropRange"
+                                [disabled]="!m.width || !m.height || !framing?.cropRange"
                                 (change)="setFramingMode(i, framingMode.Crop)"
                               />
                               <label class="form-check-label" [for]="'crop-' + i">{{
@@ -754,6 +754,35 @@
                             <div class="small text-muted-2 mt-1">
                               {{ tr('compose.framingNoCommonCrop') }}
                             </div>
+                          }
+                          @if (m.framing) {
+                            <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+                              <label class="small" [for]="'shape-' + i">{{
+                                tr('compose.framingShape')
+                              }}</label>
+                              <select
+                                class="form-select form-select-sm w-auto"
+                                [id]="'shape-' + i"
+                                [ngModel]="m.framing.aspectRatio ?? null"
+                                (ngModelChange)="setFramingShape(i, $event)"
+                              >
+                                <option [ngValue]="null">{{ tr('compose.shapeAny') }}</option>
+                                @for (s of shapeOptions(i); track s.ratio) {
+                                  <option [ngValue]="s.ratio">
+                                    {{ tr(s.label, { ratio: s.ratio.toFixed(2) }) }}
+                                  </option>
+                                }
+                              </select>
+                            </div>
+                            @if (
+                              m.framing.mode === framingMode.Pad &&
+                              !m.framing.aspectRatio &&
+                              !framing?.targets?.length
+                            ) {
+                              <div class="small text-muted-2 mt-1">
+                                {{ tr('compose.padNeedsShape') }}
+                              </div>
+                            }
                           }
                           @if (m.framing?.mode === framingMode.Pad) {
                             <div class="d-flex flex-wrap align-items-center gap-3 mt-2">
@@ -798,7 +827,7 @@
                                 [src]="m.previewUrl"
                                 [imageWidth]="m.width"
                                 [imageHeight]="m.height"
-                                [range]="framing?.cropRange ?? openRange"
+                                [range]="cropRangeFor(i, m.framing!.aspectRatio)"
                                 [region]="m.framing!.crop!"
                                 (regionChange)="setCrop(i, $event)"
                               />
@@ -806,8 +835,58 @@
                                 {{ tr('compose.framingCropHint') }}
                               </div>
                             </div>
+                          } @else if (m.framing?.mode === framingMode.Crop && m.previewState) {
+                            <div class="small text-muted-2 mt-2">
+                              {{
+                                m.previewState === 'loading'
+                                  ? tr('compose.previewLoading')
+                                  : tr('compose.previewFailed')
+                              }}
+                            </div>
                           }
                         </div>
+                      }
+                      @if (isImage(m)) {
+                        <button
+                          type="button"
+                          class="btn btn-sm btn-link px-0 mt-1 d-block"
+                          [attr.aria-expanded]="!!m.focalOpen"
+                          (click)="toggleFocal(i)"
+                        >
+                          <i class="bi bi-bullseye me-1"></i
+                          >{{ m.focalPoint ? tr('compose.focalChange') : tr('compose.focalSet') }}
+                        </button>
+                        @if (m.focalOpen) {
+                          <div class="border rounded p-2 mt-1">
+                            <div class="d-flex align-items-start gap-3 mb-2">
+                              <div class="small text-muted-2">{{ tr('compose.focalHint') }}</div>
+                              @if (m.focalPoint) {
+                                <button
+                                  type="button"
+                                  class="btn btn-sm btn-link p-0 ms-auto"
+                                  (click)="setFocalPoint(i, null)"
+                                >
+                                  {{ tr('compose.framingClear') }}
+                                </button>
+                              }
+                            </div>
+                            @if (m.previewUrl) {
+                              <app-focal-point-editor
+                                [src]="m.previewUrl"
+                                [point]="m.focalPoint ?? null"
+                                (pointChange)="setFocalPoint(i, $event)"
+                              />
+                            } @else {
+                              <div class="small text-muted-2">
+                                {{
+                                  m.previewState === 'loading'
+                                    ? tr('compose.previewLoading')
+                                    : tr('compose.previewFailed')
+                                }}
+                              </div>
+                            }
+                          </div>
+                        }
                       }
                       @if (mediaItems().length > 1 && !m.isDefault) {
                         <button
@@ -1028,6 +1107,22 @@
             </div>
             <div class="small mb-0">
               {{ tr('compose.framingIssue', { files: framingIssues().join(', ') }) }}
+            </div>
+          </div>
+        }
+
+        @if (carouselMismatch(); as mismatch) {
+          <div class="alert alert-warning">
+            <div class="fw-medium mb-1">
+              <i class="bi bi-images me-1"></i>{{ tr('compose.carouselMixedShapes') }}
+            </div>
+            <div class="small mb-0">
+              {{
+                tr('compose.carouselMixedShapesHint', {
+                  first: mismatch.first,
+                  files: mismatch.files.join(', '),
+                })
+              }}
             </div>
           </div>
         }

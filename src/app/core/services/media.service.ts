@@ -1,8 +1,8 @@
 import { HttpClient, HttpEvent } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, map } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { MediaLimits, MediaRef } from '../models/api.models';
+import { MediaInfo, MediaLimits, MediaRef } from '../models/api.models';
 
 /** `/api/media`: multipart upload returning a MediaRef to attach to a post. */
 @Injectable({ providedIn: 'root' })
@@ -19,6 +19,18 @@ export class MediaService {
     const form = new FormData();
     form.append('file', file, file.name);
     return this.http.post<MediaRef>(this.base, form, { reportProgress: true, observe: 'events' });
+  }
+
+  /** Size and dimensions of a file uploaded earlier, for media on a reopened post. */
+  info(ref: MediaRef): Observable<MediaInfo> {
+    return this.http.get<MediaInfo>(`${this.base}/info`, { params: { key: ref.key } });
+  }
+
+  /** Downloads a file uploaded earlier, typed as it was uploaded (the server sends a generic type). */
+  content(ref: MediaRef): Observable<Blob> {
+    return this.http
+      .get(`${this.base}/content`, { params: { key: ref.key }, responseType: 'blob' })
+      .pipe(map((blob) => new Blob([blob], { type: ref.contentType })));
   }
 
   /** The gateway's configured upload cap (if any), for blocking an oversized file before it's sent. */

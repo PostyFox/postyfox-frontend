@@ -450,9 +450,25 @@ export interface MediaRef {
   isDefault?: boolean;
   /**
    * How to fit this image into a platform's accepted aspect-ratio range (issue #39). Applied only on
-   * platforms whose range the image falls outside; null/absent means no choice was made.
+   * platforms whose range the image falls outside, and on Instagram, which recrops carousel images
+   * itself; null/absent means no choice was made.
    */
   framing?: MediaFraming | null;
+  /** Spot that platforms cropping their own previews (Fediverse) should keep in view. */
+  focalPoint?: FocalPoint | null;
+}
+
+/** A point on the upright image as fractions (0..1), origin top-left. */
+export interface FocalPoint {
+  x: number;
+  y: number;
+}
+
+/** An uploaded file's size, and its upright pixel dimensions when it's an image the server can read. */
+export interface MediaInfo {
+  size: number;
+  width: number | null;
+  height: number | null;
 }
 
 /** How an image outside a platform's accepted aspect-ratio range is brought within it. */
@@ -476,6 +492,8 @@ export interface MediaFraming {
   /** "#rrggbb" padding colour, or null for transparent (white where the format has no alpha). */
   background?: string | null;
   crop?: CropRegion | null;
+  /** Chosen width ÷ height; null leaves a crop free and pads only as far as a platform needs. */
+  aspectRatio?: number | null;
 }
 
 /** Live per-connector limits reported by `GET /api/connectors/{id}/limits`. */
