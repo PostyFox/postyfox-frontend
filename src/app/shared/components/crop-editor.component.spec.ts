@@ -4,13 +4,13 @@ import { translocoTesting } from '../../../testing/transloco-testing';
 import { CropEditorComponent } from './crop-editor.component';
 
 describe('CropEditorComponent', () => {
-  function render(region: CropRegion) {
+  function render(region: CropRegion, range = { min: 0.8, max: 1.91 }) {
     TestBed.configureTestingModule({ imports: [CropEditorComponent, translocoTesting()] });
     const fixture = TestBed.createComponent(CropEditorComponent);
     fixture.componentRef.setInput('src', 'blob:img');
     fixture.componentRef.setInput('imageWidth', 1000);
     fixture.componentRef.setInput('imageHeight', 1000);
-    fixture.componentRef.setInput('range', { min: 0.8, max: 1.91 });
+    fixture.componentRef.setInput('range', range);
     fixture.componentRef.setInput('region', region);
     const emitted: CropRegion[] = [];
     fixture.componentInstance.regionChange.subscribe((r) => emitted.push(r));
@@ -34,6 +34,13 @@ describe('CropEditorComponent', () => {
     expect(r.height).toBeCloseTo(0.51);
     expect(r.width).toBe(0.5);
     expect((r.width * 1000) / (r.height * 1000)).toBeGreaterThanOrEqual(0.8);
+  });
+
+  it('shrinks a locked shape with Shift+arrow, keeping the shape', () => {
+    const { box, emitted } = render({ x: 0, y: 0, width: 0.5, height: 0.5 }, { min: 1, max: 1 });
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', shiftKey: true }));
+    expect(emitted[0].width).toBeCloseTo(0.49);
+    expect(emitted[0].height).toBeCloseTo(0.49);
   });
 
   it('exposes the region to assistive technology', () => {

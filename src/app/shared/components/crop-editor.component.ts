@@ -126,6 +126,14 @@ export class CropEditorComponent {
     if (!step) return;
     event.preventDefault();
     const r = this.region();
+    const { min, max } = this.range();
+    if (event.shiftKey && min === max) {
+      // Locked shape: both edges move together, or the fixed one would undo the change.
+      const width = r.width + step[0] + step[1];
+      const height = (width * this.imageWidth()) / (min * this.imageHeight());
+      this.emit({ ...r, width, height });
+      return;
+    }
     this.emit(
       event.shiftKey
         ? { ...r, width: r.width + step[0], height: r.height + step[1] }

@@ -1,6 +1,7 @@
 import { HttpErrorResponse, HttpEventType } from '@angular/common/http';
 import {
   Component,
+  DestroyRef,
   computed,
   effect,
   inject,
@@ -11,7 +12,7 @@ import {
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { TranslocoDirective, translate } from '@jsverse/transloco';
-import { forkJoin, from, of, switchMap, type Observable } from 'rxjs';
+import { forkJoin, from, map, of, switchMap, type Observable } from 'rxjs';
 import {
   AutomationAction,
   AutomationRequest,
@@ -19,6 +20,7 @@ import {
   CreatePostRequest,
   ConnectorDestinationSummary,
   ContentRating,
+  FocalPoint,
   MediaCheckResultItem,
   CropRegion,
   MediaFraming,
@@ -56,6 +58,7 @@ import { TemplatesService } from '../../core/services/templates.service';
 import { TextTemplatesService } from '../../core/services/text-templates.service';
 import { ToastService } from '../../core/services/toast.service';
 import { CropEditorComponent } from '../../shared/components/crop-editor.component';
+import { FocalPointEditorComponent } from '../../shared/components/focal-point-editor.component';
 import { DescriptorFieldComponent } from '../../shared/components/descriptor-field.component';
 import { EmptyStateComponent } from '../../shared/components/empty-state.component';
 import { PageHeaderComponent } from '../../shared/components/page-header.component';
@@ -79,15 +82,48 @@ interface MediaItem {
    * the upload/remove handlers, and prefill restoration.
    */
   isDefault: boolean;
-  /** Upright pixel size, decoded locally at upload; undefined for prefilled or non-image media. */
+  /** Upright pixel size, decoded locally at upload or looked up for prefilled media; undefined for non-images. */
   width?: number;
   height?: number;
-  /** Object URL of the selected file, for the crop editor; undefined for prefilled media. */
+  /** Object URL of the image, for the crop and focal point editors. Prefilled media gets one on demand. */
   previewUrl?: string;
+  /** Progress of fetching {@link previewUrl} for prefilled media. */
+  previewState?: 'loading' | 'failed';
   /** The author's pad/crop choice for platforms with an aspect-ratio range (issue #39). */
   framing?: MediaFraming | null;
   /** Whether the framing controls are open even though no selected platform requires them. */
   framingOpen?: boolean;
+  /** Spot to keep in view where platforms crop previews; independent of {@link framing}. */
+  focalPoint?: FocalPoint | null;
+  focalOpen?: boolean;
+}
+
+/** Relative difference below which two image shapes count as the same (pixel rounding). */
+const SHAPE_TOLERANCE = 0.01;
+
+/** Shapes offered for pad and crop besides the first image's own. */
+const SHAPE_PRESETS = [
+  { ratio: 1, label: 'compose.shapeSquare' },
+  { ratio: 0.8, label: 'compose.shapePortrait' },
+  { ratio: 1.91, label: 'compose.shapeLandscape' },
+];
+
+/**
+ * The width ÷ height Instagram, accepting `min`..`max`, receives for an image once framed. Null when
+ * the size is unknown or a needed pad/crop choice isn't made.
+ */
+function deliveredRatio(item: MediaItem, min: number, max: number): number | null {
+  if (!item.width || !item.height) return null;
+  const ratio = item.width / item.height;
+  if (!item.framing) return ratio >= min && ratio <= max ? ratio : null;
+  const { mode, crop, aspectRatio } = item.framing;
+  const framed =
+    mode === MediaFramingMode.Crop
+      ? crop
+        ? (ratio * crop.width) / crop.height
+        : ratio
+      : (aspectRatio ?? ratio);
+  return Math.min(max, Math.max(min, framed));
 }
 
 /**
@@ -157,6 +193,7 @@ type BootstrapWindow = Window & {
     EmptyStateComponent,
     DescriptorFieldComponent,
     CropEditorComponent,
+    FocalPointEditorComponent,
   ],
   templateUrl: './compose.component.html',
   styles: `
@@ -295,7 +332,6 @@ export class ComposeComponent {
   readonly targetReposters = signal<Record<string, Record<string, number>>>({});
   readonly automationAction = AutomationAction;
   readonly framingMode = MediaFramingMode;
-  readonly openRange = OPEN_RANGE;
 
   readonly enabledConnectors = computed(() => this.connectorList().filter((c) => c.enabled));
   readonly capsByPlatform = computed(() => capabilitiesByPlatform(this.catalogue()));
@@ -825,7 +861,7 @@ export class ComposeComponent {
   /**
    * Per attached item (same order as {@link mediaItems}), the selected targets whose aspect-ratio
    * range the image falls outside (issue #39), and the range a crop must stay inside to suit every
-   * selected target that has one. Items with unknown dimensions (prefilled) have no targets.
+   * selected target that has one. Items with unknown dimensions have no targets.
    */
   readonly framingInfo = computed(() => {
     const limits = this.mediaLimitsByConnector();
@@ -857,6 +893,39 @@ export class ComposeComponent {
     return this.mediaItems()
       .filter((item, i) => info[i]?.targets.length && !item.framing)
       .map((item) => item.name);
+  });
+
+  /**
+   * The shape (width ÷ height) Instagram will receive for each attached item, after pad/crop. Null when
+   * it isn't selected, or it's a single image, which keeps its own shape.
+   */
+  private readonly carouselShapes = computed(() => {
+    const target = this.selectedConnectors().find((t) => t.platform === 'Instagram');
+    const items = this.mediaItems();
+    if (!target || items.length < 2) return null;
+    const limits = this.mediaLimitsByConnector()[target.connectorId];
+    const min = limits?.imageMinAspectRatio ?? 0;
+    const max = limits?.imageMaxAspectRatio ?? Number.POSITIVE_INFINITY;
+    return items.map((item) => deliveredRatio(item, min, max));
+  });
+
+  /**
+   * Images Instagram will crop again: it cuts every carousel image to the first one's shape. Null when
+   * the shapes match, or while the first item's shape is unknown (a video, or an image still awaiting
+   * its pad/crop choice).
+   */
+  readonly carouselMismatch = computed(() => {
+    const shapes = this.carouselShapes();
+    const first = shapes?.[0];
+    if (!shapes || !first) return null;
+    const items = this.mediaItems();
+    const files = items
+      .filter((_, i) => {
+        const shape = shapes[i];
+        return shape !== null && Math.abs(shape / first - 1) > SHAPE_TOLERANCE;
+      })
+      .map((item) => item.name);
+    return files.length ? { first: items[0].name, files } : null;
   });
 
   /** Selected targets that ignore the title (platform doesn't support one). */
@@ -891,7 +960,15 @@ export class ComposeComponent {
     () => !this.submitting() && !this.uploading() && !this.savingDraft(),
   );
 
+  private destroyed = false;
+
   constructor() {
+    inject(DestroyRef).onDestroy(() => {
+      this.destroyed = true;
+      for (const { previewUrl } of this.mediaItems())
+        if (previewUrl) URL.revokeObjectURL(previewUrl);
+    });
+
     // "Post again" (history) and "Edit" (drafts, pending posts) hand us the original content via
     // router state. Editing a draft sets draftId, so saving/publishing target the same post; editing a
     // pending post sets replacesPostId, so submitting swaps the original for this one.
@@ -1129,9 +1206,11 @@ export class ComposeComponent {
         mimeType: ref.contentType,
         isDefault: ref.isDefault ?? false,
         framing: ref.framing ?? null,
+        focalPoint: ref.focalPoint ?? null,
       })),
     );
     this.ensureDefaultMedia();
+    for (const item of this.mediaItems()) this.inspectPrefilledMedia(item);
     if ((this.draftId() || this.replacesPostId()) && content.postAt) {
       this.scheduleEnabled.set(true);
       // <input type="datetime-local"> wants local time with no zone/seconds.
@@ -1244,7 +1323,7 @@ export class ComposeComponent {
       return;
     }
 
-    this.imageDimensions$(task.file)
+    this.imageDimensions$(task.file, task.file.type)
       .pipe(
         switchMap((dimensions) => {
           this.patchUploadTask(task.id, { dimensions });
@@ -1259,11 +1338,7 @@ export class ComposeComponent {
       )
       .subscribe({
         next: (checks) => {
-          this.mediaLimitsByConnector.update((all) => {
-            const next = { ...all };
-            for (const c of checks) next[c.connectorId] = c;
-            return next;
-          });
+          this.recordLimits(checks);
           this.beginTransfer(task, checks);
         },
         // Best-effort: a failed pre-flight check shouldn't block the upload itself.
@@ -1277,8 +1352,11 @@ export class ComposeComponent {
    * Resolves to `null` for a non-image file, or one that fails to decode (corrupt file, unsupported
    * format) — the byte-size check still runs either way.
    */
-  private imageDimensions$(file: File): Observable<{ width: number; height: number } | null> {
-    if (!file.type.startsWith('image/')) return of(null);
+  private imageDimensions$(
+    file: Blob,
+    mimeType: string,
+  ): Observable<{ width: number; height: number } | null> {
+    if (!mimeType.startsWith('image/')) return of(null);
     return from(
       createImageBitmap(file)
         .then((bitmap) => {
@@ -1288,6 +1366,80 @@ export class ComposeComponent {
         })
         .catch(() => null),
     );
+  }
+
+  private recordLimits(checks: MediaCheckResultItem[]): void {
+    this.mediaLimitsByConnector.update((all) => {
+      const next = { ...all };
+      for (const c of checks) next[c.connectorId] = c;
+      return next;
+    });
+  }
+
+  /**
+   * Gives media on a reopened post what a fresh upload gets from its pre-flight: dimensions and the
+   * platform limits to judge them against, so the pad/crop choice is offered here too. Best-effort,
+   * like the pre-flight itself.
+   */
+  private inspectPrefilledMedia(item: MediaItem): void {
+    const key = item.ref.key;
+    const mimeType = item.ref.contentType;
+    if (item.framing?.crop) this.loadPreview(item);
+    this.media
+      .info(item.ref)
+      .pipe(
+        switchMap((info) => {
+          if (info.width && info.height)
+            return of({ size: info.size, width: info.width, height: info.height });
+          if (!mimeType.startsWith('image/')) return of({ size: info.size });
+          // A format the server can't measure: decode it here, as the upload did.
+          return this.media.content(item.ref).pipe(
+            switchMap((blob) => this.imageDimensions$(blob, mimeType)),
+            map((dimensions) => ({ size: info.size, ...dimensions })),
+          );
+        }),
+        switchMap((info: { size: number; width?: number; height?: number }) => {
+          this.patchMediaByKey(key, {
+            fileSize: info.size,
+            width: info.width,
+            height: info.height,
+          });
+          const connectorIds = this.enabledConnectors().map((c) => c.id);
+          if (connectorIds.length === 0) return of([]);
+          return this.connectors.checkMedia({
+            connectorIds,
+            fileSize: info.size,
+            mimeType,
+            width: info.width ?? null,
+            height: info.height ?? null,
+          });
+        }),
+      )
+      .subscribe({
+        next: (checks) => {
+          this.recordLimits(checks);
+          this.patchMediaByKey(key, { resizeChecks: checks });
+        },
+        error: () => undefined,
+      });
+  }
+
+  /** Fetches a prefilled image for the crop and focal point editors, unless it's already here. */
+  private loadPreview(item: MediaItem | undefined): void {
+    if (!item || item.previewUrl || item.previewState === 'loading') return;
+    const key = item.ref.key;
+    this.patchMediaByKey(key, { previewState: 'loading' });
+    this.media.content(item.ref).subscribe({
+      next: (blob) => {
+        // Removed (or the page left) while it was downloading: nothing would revoke the URL.
+        if (this.destroyed || !this.mediaItems().some((m) => m.ref.key === key)) return;
+        this.patchMediaByKey(key, {
+          previewUrl: URL.createObjectURL(blob),
+          previewState: undefined,
+        });
+      },
+      error: () => this.patchMediaByKey(key, { previewState: 'failed' }),
+    });
   }
 
   private beginTransfer(task: UploadTask, resizeChecks: MediaCheckResultItem[]): void {
@@ -1410,32 +1562,95 @@ export class ComposeComponent {
     this.patchMedia(i, { framingOpen: !this.mediaItems()[i]?.framingOpen });
   }
 
-  /** Switches an image between padding and cropping, starting a crop at the largest region that fits. */
+  /**
+   * Switches an image between padding and cropping, keeping any shape already chosen. A first choice on
+   * a later carousel image starts at the first one's shape, so Instagram has nothing left to crop.
+   */
   setFramingMode(i: number, mode: MediaFramingMode): void {
     const item = this.mediaItems()[i];
     if (!item) return;
+    const aspectRatio = item.framing ? item.framing.aspectRatio : this.firstShape(i);
+    this.applyFraming(i, mode, aspectRatio ?? null);
+  }
+
+  /** Sets the shape to pad or crop to; null frees it. Restarts a crop at the largest such region. */
+  setFramingShape(i: number, aspectRatio: number | null): void {
+    const framing = this.mediaItems()[i]?.framing;
+    if (framing) this.applyFraming(i, framing.mode, aspectRatio);
+  }
+
+  private applyFraming(i: number, mode: MediaFramingMode, aspectRatio: number | null): void {
+    const item = this.mediaItems()[i];
     if (mode === MediaFramingMode.Pad) {
-      this.patchMedia(i, { framing: { mode, background: item.framing?.background ?? null } });
+      const background = item.framing?.background ?? null;
+      this.patchMedia(i, { framing: { mode, background, aspectRatio } });
       return;
     }
+    this.loadPreview(item);
+    const range = this.cropRangeFor(i, aspectRatio);
+    const crop = item.width && item.height ? initialCrop(item.width, item.height, range) : null;
+    this.patchMedia(i, { framing: { mode, crop, aspectRatio } });
+  }
+
+  /** What a crop must stay inside: the chosen shape, else whatever the selected platforms accept. */
+  cropRangeFor(i: number, aspectRatio: number | null | undefined): AspectRange {
+    return aspectRatio
+      ? { min: aspectRatio, max: aspectRatio }
+      : (this.framingInfo()[i]?.cropRange ?? OPEN_RANGE);
+  }
+
+  /** The first carousel image's shape, for the images after it. */
+  private firstShape(i: number): number | null {
+    return i > 0 ? (this.carouselShapes()?.[0] ?? null) : null;
+  }
+
+  /** Shapes on offer for an image: the first image's, the presets the platforms accept, and the current one. */
+  shapeOptions(i: number): { ratio: number; label: string }[] {
+    const first = this.firstShape(i);
     const range = this.framingInfo()[i]?.cropRange ?? OPEN_RANGE;
-    const crop =
-      item.framing?.crop ??
-      (item.width && item.height ? initialCrop(item.width, item.height, range) : null);
-    this.patchMedia(i, { framing: { mode, crop } });
+    const options = SHAPE_PRESETS.filter(
+      ({ ratio }) => ratio !== first && ratio >= range.min && ratio <= range.max,
+    );
+    if (first !== null) options.unshift({ ratio: first, label: 'compose.shapeFirst' });
+    const current = this.mediaItems()[i]?.framing?.aspectRatio;
+    if (current && !options.some(({ ratio }) => ratio === current))
+      options.push({ ratio: current, label: 'compose.shapeCustom' });
+    return options;
   }
 
   /** Sets the padding colour ("#rrggbb"), or null for transparent. */
   setPadBackground(i: number, background: string | null): void {
-    this.patchMedia(i, { framing: { mode: MediaFramingMode.Pad, background } });
+    const aspectRatio = this.mediaItems()[i]?.framing?.aspectRatio ?? null;
+    this.patchMedia(i, { framing: { mode: MediaFramingMode.Pad, background, aspectRatio } });
   }
 
   setCrop(i: number, crop: CropRegion): void {
-    this.patchMedia(i, { framing: { mode: MediaFramingMode.Crop, crop } });
+    const aspectRatio = this.mediaItems()[i]?.framing?.aspectRatio ?? null;
+    this.patchMedia(i, { framing: { mode: MediaFramingMode.Crop, crop, aspectRatio } });
   }
 
   clearFraming(i: number): void {
     this.patchMedia(i, { framing: null, framingOpen: false });
+  }
+
+  // ----- focal point ---------------------------------------------------------
+  isImage(item: MediaItem): boolean {
+    return item.ref.contentType.startsWith('image/');
+  }
+
+  toggleFocal(i: number): void {
+    const item = this.mediaItems()[i];
+    if (!item) return;
+    if (!item.focalOpen) this.loadPreview(item);
+    this.patchMedia(i, { focalOpen: !item.focalOpen });
+  }
+
+  setFocalPoint(i: number, focalPoint: FocalPoint | null): void {
+    this.patchMedia(i, { focalPoint });
+  }
+
+  private patchMediaByKey(key: string, patch: Partial<MediaItem>): void {
+    this.mediaItems.update((m) => m.map((x) => (x.ref.key === key ? { ...x, ...patch } : x)));
   }
 
   private patchMedia(i: number, patch: Partial<MediaItem>): void {
@@ -1469,6 +1684,7 @@ export class ComposeComponent {
       alt: m.alt.trim() || null,
       isDefault: m.isDefault,
       framing: m.framing ?? null,
+      focalPoint: m.focalPoint ?? null,
     }));
 
     let postAt: string | null = null;
