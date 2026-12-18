@@ -1,5 +1,5 @@
 # Stage 1: build the Angular application (Angular 22 supports Node ^22.22.3, ^24.15.0 or >=26)
-FROM node:26.15.0-alpine AS build
+FROM node:26.15.1-alpine AS build
 
 # production | dev: selects the Angular build configuration
 ARG BUILD_ENV=production
