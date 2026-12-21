@@ -16,6 +16,16 @@
             <a class="menu-link" [routerLink]="item.link" (click)="closeSidebar()">
               <i class="bi" [class]="item.icon"></i>
               <span>{{ tr(item.label) }}</span>
+              @if (item.link === '/comments' && unreadComments() > 0) {
+                <span
+                  class="badge rounded-pill bg-danger ms-auto"
+                  [title]="tr('mainLayout.unreadComments')"
+                  >{{ unreadComments()
+                  }}<span class="visually-hidden">
+                    {{ tr('mainLayout.unreadComments') }}</span
+                  ></span
+                >
+              }
             </a>
           </li>
         }

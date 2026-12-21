@@ -142,6 +142,17 @@ describe('PostsComponent', () => {
     expect(button().title).toContain('no longer available');
   });
 
+  it('links the comment count to the comments, and leaves it blank without any', () => {
+    const el = render([
+      { ...post('a', PostRootStatus.Delivered), commentCount: 3 },
+      post('b', PostRootStatus.Delivered),
+    ]);
+    const links = [...el.querySelectorAll<HTMLAnchorElement>('a[href$="#comments"]')];
+    expect(links.map((a) => [a.getAttribute('href'), a.textContent?.trim()])).toEqual([
+      ['/posts/a#comments', '3'],
+    ]);
+  });
+
   it('offers Edit only on posts nothing of which has gone out, and opens a copy to replace it', () => {
     const el = render([{ ...soon, canEdit: true }, inFlight]);
     const edits = [...el.querySelectorAll('button')].filter(

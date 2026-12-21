@@ -1,14 +1,20 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
+import { timer } from 'rxjs';
 import { AccountService } from '../../core/services/account.service';
 import { AuthService } from '../../core/services/auth.service';
+import { CommentsService } from '../../core/services/comments.service';
 import { LanguageService } from '../../core/services/language.service';
 import { LANGUAGES } from '../../core/i18n/i18n';
 import { ThemeMode } from '../../core/models/theme';
 import { ProfileService } from '../../core/services/profile.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { VersionService } from '../../core/services/version.service';
+
+/** The server polls for comments every 5 minutes, so checking more often finds nothing. */
+const UNREAD_REFRESH_MS = 5 * 60_000;
 
 interface NavItem {
   label: string;
@@ -29,6 +35,9 @@ export class MainLayoutComponent {
   private theme = inject(ThemeService);
   private language = inject(LanguageService);
 
+  private comments = inject(CommentsService);
+
+  readonly unreadComments = this.comments.unread;
   readonly sidebarOpen = signal(false);
   readonly year = new Date().getFullYear();
   readonly frontendVersion = this.version.frontend;
@@ -84,6 +93,7 @@ export class MainLayoutComponent {
     { label: 'nav.dashboard', icon: 'bi-grid-1x2', link: '/dashboard' },
     { label: 'nav.compose', icon: 'bi-pencil-square', link: '/compose' },
     { label: 'nav.posts', icon: 'bi-collection', link: '/posts' },
+    { label: 'nav.comments', icon: 'bi-chat-left-text', link: '/comments' },
     { label: 'nav.connectors', icon: 'bi-plug', link: '/connectors' },
     { label: 'nav.templates', icon: 'bi-file-earmark-text', link: '/templates' },
     { label: 'nav.tagPresets', icon: 'bi-tags', link: '/tag-presets' },
@@ -100,6 +110,12 @@ export class MainLayoutComponent {
       ? this.allNav.filter((i) => !['/access', '/keys'].includes(i.link))
       : this.allNav,
   );
+
+  constructor() {
+    timer(0, UNREAD_REFRESH_MS)
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this.comments.refreshUnread());
+  }
 
   toggleSidebar(): void {
     this.sidebarOpen.update((v) => !v);
