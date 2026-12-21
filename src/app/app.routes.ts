@@ -93,6 +93,12 @@ export const routes: Routes = [
           import('./features/post-status/post-status.component').then((m) => m.PostStatusComponent),
       },
       {
+        path: 'comments',
+        title: 'nav.comments',
+        loadComponent: () =>
+          import('./features/comments/comments.component').then((m) => m.CommentsComponent),
+      },
+      {
         path: 'triggers',
         title: 'nav.triggers',
         loadComponent: () =>

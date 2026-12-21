@@ -1,0 +1,120 @@
+<ng-container *transloco="let tr">
+  <app-page-header [title]="tr('comments.title')" [subtitle]="tr('comments.subtitle')">
+  </app-page-header>
+
+  @if (any()) {
+    <div class="d-flex flex-wrap gap-2 mb-3">
+      <select
+        class="form-select form-select-sm w-auto mw-100"
+        [attr.aria-label]="tr('comments.filterByPlatform')"
+        [ngModel]="platform()"
+        (ngModelChange)="filter($event, postId())"
+      >
+        <option value="">{{ tr('comments.allPlatforms') }}</option>
+        @for (p of inbox()!.platforms; track p) {
+          <option [value]="p">{{ brand(p).label }}</option>
+        }
+      </select>
+      <select
+        class="form-select form-select-sm w-auto mw-100"
+        [attr.aria-label]="tr('comments.filterByPost')"
+        [ngModel]="postId()"
+        (ngModelChange)="filter(platform(), $event)"
+      >
+        <option value="">{{ tr('comments.allPosts') }}</option>
+        @for (p of inbox()!.posts; track p.postId) {
+          <option [value]="p.postId">{{ p.title || tr('posts.untitledPost') }}</option>
+        }
+      </select>
+    </div>
+  }
+
+  <div class="card">
+    @if (loading()) {
+      <div class="card-body placeholder-glow">
+        <span class="placeholder col-4 mb-2"></span><span class="placeholder col-12"></span>
+      </div>
+    } @else if (items().length === 0) {
+      <div class="card-body">
+        @if (any()) {
+          <app-empty-state icon="bi-chat-left-text" [title]="tr('comments.noMatches')">
+          </app-empty-state>
+        } @else {
+          <app-empty-state
+            icon="bi-chat-left-text"
+            [title]="tr('comments.noneYet')"
+            [text]="tr('comments.noneYetText')"
+          >
+          </app-empty-state>
+        }
+      </div>
+    } @else {
+      <ul class="list-group list-group-flush">
+        @for (c of items(); track c.id) {
+          <li class="list-group-item d-flex gap-3 py-3">
+            <span
+              class="avatar avatar-sm flex-shrink-0"
+              [title]="brand(c.platform).label"
+              [style.background]="brand(c.platform).color + '22'"
+              [style.color]="brand(c.platform).color"
+            >
+              <i class="bi" [class]="brand(c.platform).icon"></i>
+            </span>
+            <div class="flex-grow-1" style="min-width: 0">
+              <div class="d-flex flex-wrap align-items-center gap-2 small mb-1">
+                @if (c.authorUrl) {
+                  <a
+                    class="fw-medium text-break"
+                    [href]="c.authorUrl"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    >{{ c.authorName }}</a
+                  >
+                } @else {
+                  <span class="fw-medium text-break">{{ c.authorName }}</span>
+                }
+                @if (isNew(c)) {
+                  <span class="badge bg-label-primary">{{ tr('comments.new') }}</span>
+                }
+                <span class="text-muted-2 ms-auto">{{
+                  c.postedAt ?? c.fetchedAt | date: 'medium'
+                }}</span>
+              </div>
+              <div class="text-break mb-1" style="white-space: pre-wrap">{{ c.text }}</div>
+              <div class="d-flex flex-wrap gap-3 small">
+                <a
+                  class="text-muted-2 text-break"
+                  [routerLink]="['/posts', c.postId]"
+                  fragment="comments"
+                  ><i class="bi bi-collection me-1"></i
+                  >{{ c.postTitle || tr('posts.untitledPost') }}</a
+                >
+                @if (c.url) {
+                  <a [href]="c.url" target="_blank" rel="noopener noreferrer"
+                    ><i class="bi bi-reply me-1"></i
+                    >{{ tr('comments.replyOn', { platform: brand(c.platform).label }) }}</a
+                  >
+                }
+              </div>
+            </div>
+          </li>
+        }
+      </ul>
+      @if (hasMore()) {
+        <div class="card-body text-center">
+          <button
+            type="button"
+            class="btn btn-sm btn-outline-secondary"
+            [disabled]="loadingMore()"
+            (click)="load(true)"
+          >
+            @if (loadingMore()) {
+              <span class="spinner-border spinner-border-sm me-1"></span>
+            }
+            {{ tr('comments.loadMore') }}
+          </button>
+        </div>
+      }
+    }
+  </div>
+</ng-container>

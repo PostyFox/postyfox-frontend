@@ -1,7 +1,17 @@
-import { DatePipe } from '@angular/common';
-import { Component, Input, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { DatePipe, ViewportScroller } from '@angular/common';
+import {
+  Component,
+  Injector,
+  Input,
+  OnDestroy,
+  OnInit,
+  afterNextRender,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TranslocoDirective, translate } from '@jsverse/transloco';
 import { Subscription, forkJoin, switchMap, timer } from 'rxjs';
 import {
@@ -66,6 +76,9 @@ export class PostStatusComponent implements OnInit, OnDestroy {
 
   private posts = inject(PostsService);
   private router = inject(Router);
+  private route = inject(ActivatedRoute);
+  private scroller = inject(ViewportScroller);
+  private injector = inject(Injector);
   private toast = inject(ToastService);
   private sequences = inject(SequencesService);
   private connectors = inject(ConnectorsService);
@@ -286,8 +299,10 @@ export class PostStatusComponent implements OnInit, OnDestroy {
       .pipe(switchMap(() => this.posts.getStatus(this.postId)))
       .subscribe({
         next: (s) => {
+          const first = this.loading();
           this.status.set(s);
           this.loading.set(false);
+          if (first) this.scrollToFragment();
           const pending = isRootStatusPending(s.rootStatus);
           this.polling.set(pending);
           if (!pending) this.stop();
@@ -303,6 +318,13 @@ export class PostStatusComponent implements OnInit, OnDestroy {
           this.stop();
         },
       });
+  }
+
+  /** The router can't do this for `#comments`: the card isn't there until the post has loaded. */
+  private scrollToFragment(): void {
+    const fragment = this.route.snapshot.fragment;
+    if (!fragment) return;
+    afterNextRender(() => this.scroller.scrollToAnchor(fragment), { injector: this.injector });
   }
 
   private stop(): void {

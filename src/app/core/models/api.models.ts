@@ -737,6 +737,27 @@ export interface PostTargetComment {
   postedAt: string | null;
 }
 
+/** A page of comments across all posts (`GET /api/posts/comments`), most recently fetched first. */
+export interface CommentInbox {
+  items: CommentInboxItem[];
+  /** How many comments match the filters, across every page. */
+  total: number;
+  /** Comments fetched after this are unread; null when none have ever been marked read. */
+  viewedAt: string | null;
+  /** The newest fetch time regardless of filters: what to send to mark everything read. */
+  newestFetchedAt: string | null;
+  /** Every platform and post with comments, regardless of filters. */
+  platforms: string[];
+  posts: { postId: string; title: string }[];
+}
+
+export interface CommentInboxItem extends PostTargetComment {
+  postId: string;
+  postTitle: string;
+  platform: string;
+  fetchedAt: string;
+}
+
 export interface PostStatus {
   postId: string;
   rootStatus: PostRootStatus;
