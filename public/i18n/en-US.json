@@ -416,7 +416,8 @@
     "noPastPostsYet": "No past posts yet",
     "deliveredFailedPostsAppear": "Delivered and failed posts appear here for the retention window.",
     "postHasAutomationStill": "This post has automation still pending (see its status page)",
-    "postHasComments": "{{ count }} comment(s) on this post (see its status page)",
+    "comments": "Comments",
+    "viewComments": "View this post's comments",
     "reusePost": "Reuse this post",
     "deletePost": "Delete this post",
     "newPost": "New post",
@@ -465,6 +466,21 @@
     "deletedPostsOther": "Deleted {{ count }} posts",
     "upcomingAutomations": "Upcoming automations",
     "estimatedAutomationTime": "Estimated time. This post hasn't been delivered yet, so the automation will run its set delay after delivery."
+  },
+  "comments": {
+    "title": "Comments",
+    "subtitle": "Replies to your posts, from every platform PostyFox can read them from",
+    "allPlatforms": "All platforms",
+    "allPosts": "All posts",
+    "filterByPlatform": "Filter by platform",
+    "filterByPost": "Filter by post",
+    "new": "New",
+    "replyOn": "Reply on {{ platform }}",
+    "noneYet": "No comments yet",
+    "noneYetText": "Comments on your delivered posts appear here for as long as the post is in your history.",
+    "noMatches": "No comments match these filters",
+    "loadMore": "Load more",
+    "couldNotLoad": "Could not load your comments"
   },
   "postStatus": {
     "postStatus": "Post status",
@@ -742,6 +758,7 @@
     "deleteTrigger2": "Delete the {{ sourceType }} trigger for “{{ externalAccount }}”?"
   },
   "mainLayout": {
+    "unreadComments": "Unread comments",
     "toggleMenu": "Toggle menu",
     "colourTheme": "Color theme",
     "menu": "Menu",
@@ -776,6 +793,7 @@
     "textTemplates": "Text templates",
     "compose": "Compose",
     "posts": "Posts",
+    "comments": "Comments",
     "postStatus": "Post status",
     "triggers": "Triggers",
     "administration": "Administration",
